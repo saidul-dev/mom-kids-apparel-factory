@@ -86,8 +86,20 @@
                             </svg>
                         </x-slot>
 
-                        <x-sidebar-sublink :href="route('products.index')" :active="request()->routeIs('products.*')">
-                            {{ __('Products') }}
+                        @php
+                            // Garments and Fabric & Accessories are one product list, split by type.
+                            $productType = request()->routeIs('products.index', 'products.create')
+                                ? (old('type') ?? request('type'))
+                                : (request()->route('product') instanceof \App\Models\Product ? request()->route('product')->type : null);
+                            $onProducts = request()->routeIs('products.*') && ! request()->routeIs('products.barcode');
+                        @endphp
+                        <x-sidebar-sublink :href="route('products.index', ['type' => 'finished_good'])"
+                            :active="$onProducts && $productType !== 'raw_material'">
+                            {{ __('Garments') }}
+                        </x-sidebar-sublink>
+                        <x-sidebar-sublink :href="route('products.index', ['type' => 'raw_material'])"
+                            :active="$onProducts && $productType === 'raw_material'">
+                            {{ __('Fabric & Accessories') }}
                         </x-sidebar-sublink>
                         <x-sidebar-sublink :href="route('purchases.index')" :active="request()->routeIs('purchases.*')">
                             {{ __('Purchases') }}

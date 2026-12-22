@@ -50,7 +50,7 @@ class PieceWorkTest extends TestCase
 
         $category = Category::create(['name' => 'Garments']);
         $silk = Product::create([
-            'name' => 'Silk Fabric', 'type' => 'raw_material', 'sku' => 'FAB-1', 'category_id' => $category->id,
+            'name' => 'Silk Fabric', 'type' => 'raw_material', 'material_kind' => 'fabric', 'sku' => 'FAB-1', 'category_id' => $category->id,
             'stock_unit_id' => Unit::create(['name' => 'Roll', 'short_name' => 'Roll'])->id,
             'estimated_cost' => 0, 'selling_price' => 0, 'status' => true,
         ]);

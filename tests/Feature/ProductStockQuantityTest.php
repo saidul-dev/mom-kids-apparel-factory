@@ -47,7 +47,7 @@ class ProductStockQuantityTest extends TestCase
     public function test_opening_quantity_on_create_posts_initial_stock_at_cost(): void
     {
         $this->actingAs($this->admin)->post(route('products.store'), $this->payload(['stock_quantity' => 25]))
-            ->assertRedirect(route('products.index'));
+            ->assertRedirect(route('products.index', ['type' => 'finished_good']));
 
         $product = Product::where('name', 'Baby Frock')->firstOrFail();
         $movement = StockMovement::where('product_id', $product->id)->sole();
@@ -61,7 +61,7 @@ class ProductStockQuantityTest extends TestCase
     public function test_blank_quantity_creates_no_stock(): void
     {
         $this->actingAs($this->admin)->post(route('products.store'), $this->payload())
-            ->assertRedirect(route('products.index'));
+            ->assertRedirect(route('products.index', ['type' => 'finished_good']));
 
         $this->assertSame(0, StockMovement::count());
     }
@@ -72,7 +72,7 @@ class ProductStockQuantityTest extends TestCase
         $product = Product::where('name', 'Baby Frock')->firstOrFail();
 
         $this->put(route('products.update', $product), $this->payload(['stock_quantity' => 20, 'stock_original' => 25]))
-            ->assertRedirect(route('products.index'));
+            ->assertRedirect(route('products.index', ['type' => 'finished_good']));
 
         $adjustment = StockMovement::where('product_id', $product->id)->latest('id')->first();
         $this->assertSame('adjustment_out', $adjustment->type);
@@ -109,7 +109,7 @@ class ProductStockQuantityTest extends TestCase
                 ['selling_price' => 90, 'values' => [$size->id => $small->id], 'stock_quantity' => 10],
                 ['selling_price' => 95, 'values' => [$size->id => $large->id], 'stock_quantity' => 7],
             ],
-        ]))->assertRedirect(route('products.index'));
+        ]))->assertRedirect(route('products.index', ['type' => 'finished_good']));
 
         $product = Product::where('name', 'Baby Frock')->firstOrFail();
         $bySize = $product->variants()->with('attributeValues')->get()

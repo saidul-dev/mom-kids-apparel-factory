@@ -54,11 +54,11 @@ class CuttingTest extends TestCase
         $pcs = Unit::create(['name' => 'Piece', 'short_name' => 'Pcs']);
 
         $this->cotton = Product::create([
-            'name' => 'Cotton Fabric', 'type' => 'raw_material', 'sku' => 'FAB-1', 'category_id' => $category->id,
+            'name' => 'Cotton Fabric', 'type' => 'raw_material', 'material_kind' => 'fabric', 'sku' => 'FAB-1', 'category_id' => $category->id,
             'stock_unit_id' => $gaj->id, 'estimated_cost' => 0, 'selling_price' => 0, 'status' => true,
         ]);
         $this->rib = Product::create([
-            'name' => 'Rib Fabric', 'type' => 'raw_material', 'sku' => 'FAB-2', 'category_id' => $category->id,
+            'name' => 'Rib Fabric', 'type' => 'raw_material', 'material_kind' => 'fabric', 'sku' => 'FAB-2', 'category_id' => $category->id,
             'stock_unit_id' => $gaj->id, 'estimated_cost' => 0, 'selling_price' => 0, 'status' => true,
         ]);
 
@@ -131,6 +131,28 @@ class CuttingTest extends TestCase
         $this->assertEquals(30, (float) $this->lot('14-16')->materials()->where('product_id', $this->cotton->id)->sum('quantity'));
         $this->assertEquals(20, (float) $this->lot('16-18-20')->materials()->where('product_id', $this->cotton->id)->sum('quantity'));
         $this->assertEquals(5500, $this->balance('work_in_progress'));
+    }
+
+    public function test_only_fabric_is_offered_and_accepted_on_a_cutting(): void
+    {
+        $button = Product::create([
+            'name' => 'Button', 'type' => 'raw_material', 'material_kind' => 'accessory', 'sku' => 'BTN',
+            'category_id' => $this->cotton->category_id, 'stock_unit_id' => $this->cotton->stock_unit_id,
+            'estimated_cost' => 0, 'selling_price' => 0, 'status' => true,
+        ]);
+        StockMovement::create([
+            'product_id' => $button->id, 'site_id' => $this->factory->id, 'type' => 'initial_stock',
+            'quantity' => 500, 'unit_cost' => 2, 'moved_at' => '2026-12-01', 'created_by' => $this->admin->id,
+        ]);
+
+        $options = $this->get(route('cuttings.create', ['site_id' => $this->factory->id]))
+            ->assertOk()->viewData('fabricOptions')->pluck('id');
+        $this->assertContains("product-{$this->cotton->id}", $options);
+        $this->assertNotContains("product-{$button->id}", $options);
+
+        $this->cut(['fabrics' => [['item' => "product-{$button->id}", 'quantity' => 5]]])
+            ->assertSessionHasErrors('fabrics.0.item');
+        $this->assertSame(0, Cutting::count());
     }
 
     public function test_a_cutting_needs_pieces_and_enough_fabric(): void

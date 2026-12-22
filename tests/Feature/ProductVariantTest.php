@@ -93,7 +93,7 @@ class ProductVariantTest extends TestCase
                 ['sku' => 'POLO-RED', 'selling_price' => 160, 'status' => '1', 'values' => [$color->id => $red->id]],
                 ['sku' => 'POLO-BLUE', 'selling_price' => 170, 'status' => '1', 'values' => [$color->id => $blue->id]],
             ]))
-            ->assertRedirect(route('products.index'));
+            ->assertRedirect(route('products.index', ['type' => 'finished_good']));
 
         $product = Product::firstWhere('sku', 'POLO');
         $this->assertCount(2, $product->variants);
@@ -125,7 +125,7 @@ class ProductVariantTest extends TestCase
                 ]),
                 ['sku' => 'POLO'] // keep same product sku
             ))
-            ->assertRedirect(route('products.index'));
+            ->assertRedirect(route('products.index', ['type' => 'finished_good']));
 
         $product->refresh()->load('variants');
         $this->assertCount(2, $product->variants);
@@ -150,7 +150,7 @@ class ProductVariantTest extends TestCase
                 'sale_unit_conversion' => 1, 'estimated_cost' => 100, 'selling_price' => 150,
                 'reorder_level' => 0, 'has_variants' => '0',
             ])
-            ->assertRedirect(route('products.index'));
+            ->assertRedirect(route('products.index', ['type' => 'finished_good']));
 
         $this->assertCount(0, $product->fresh()->variants);
         $this->assertDatabaseCount('product_variant_values', 0);

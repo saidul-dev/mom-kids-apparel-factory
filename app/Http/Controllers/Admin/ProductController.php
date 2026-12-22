@@ -37,9 +37,12 @@ class ProductController extends Controller implements HasMiddleware
     public function index(Request $request)
     {
         $type = array_key_exists($request->get('type'), Product::TYPES) ? $request->get('type') : null;
+        // Fabric / Accessory only narrows the raw-material list.
+        $kind = $type === 'raw_material' && array_key_exists($request->get('kind'), Product::MATERIAL_KINDS) ? $request->get('kind') : null;
 
         $products = Product::with(['category', 'brand', 'stockUnit'])
             ->when($type, fn ($q) => $q->where('type', $type))
+            ->when($kind, fn ($q) => $q->where('material_kind', $kind))
             ->when($request->filled('q'), fn ($q) => $q->where(function ($q) use ($request) {
                 $q->where('name', 'like', "%{$request->q}%")
                     ->orWhere('sku', 'like', "%{$request->q}%")
@@ -50,8 +53,10 @@ class ProductController extends Controller implements HasMiddleware
             ->withQueryString();
 
         $typeCounts = Product::selectRaw('type, COUNT(*) as total')->groupBy('type')->pluck('total', 'type');
+        $kindCounts = Product::where('type', 'raw_material')->selectRaw('material_kind, COUNT(*) as total')
+            ->groupBy('material_kind')->pluck('total', 'material_kind');
 
-        return view('admin.products.index', compact('products', 'type', 'typeCounts'));
+        return view('admin.products.index', compact('products', 'type', 'kind', 'typeCounts', 'kindCounts'));
     }
 
     public function create()
@@ -82,7 +87,7 @@ class ProductController extends Controller implements HasMiddleware
             return $product;
         });
 
-        return redirect()->route('products.index')->with('success', "Product \"{$product->name}\" created.");
+        return redirect()->route('products.index', ['type' => $product->type])->with('success', "\"{$product->name}\" created.");
     }
 
     public function edit(Product $product)
@@ -150,7 +155,7 @@ class ProductController extends Controller implements HasMiddleware
             $this->applyStock($product, $stock, $variants, $rowVariants);
         });
 
-        return redirect()->route('products.index')->with('success', "Product \"{$product->name}\" updated.");
+        return redirect()->route('products.index', ['type' => $product->type])->with('success', "\"{$product->name}\" updated.");
     }
 
     /**
@@ -293,7 +298,7 @@ class ProductController extends Controller implements HasMiddleware
 
         $product->delete();
 
-        return redirect()->route('products.index')->with('success', "Product \"{$product->name}\" deleted.");
+        return redirect()->route('products.index', ['type' => $product->type])->with('success', "\"{$product->name}\" deleted.");
     }
 
     protected function formOptions(): array
@@ -422,6 +427,7 @@ class ProductController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', Rule::in(array_keys(Product::TYPES))],
+            'material_kind' => ['nullable', 'required_if:type,raw_material', Rule::in(array_keys(Product::MATERIAL_KINDS))],
             // Auto-generated from the name when left out (see Product::nextSku()).
             'sku' => ['nullable', 'string', 'max:100', Rule::unique('products', 'sku')->ignore($product?->id)],
             'barcode' => ['nullable', 'string', 'max:100', Rule::unique('products', 'barcode')->ignore($product?->id)],
@@ -458,7 +464,12 @@ class ProductController extends Controller implements HasMiddleware
             'warranty_unit' => ['nullable', 'required_with:warranty_period', 'in:days,months,years'],
             'guarantee_period' => ['nullable', 'integer', 'min:1'],
             'guarantee_unit' => ['nullable', 'required_with:guarantee_period', 'in:days,months,years'],
+        ], [
+            'material_kind.required_if' => 'Choose whether this is a Fabric or an Accessory.',
         ]);
+
+        // Only raw materials are Fabric / Accessory.
+        $validated['material_kind'] = $validated['type'] === 'raw_material' ? $validated['material_kind'] : null;
 
         $validated['purchase_unit_conversion'] ??= 1;
         $validated['sale_unit_conversion'] ??= 1;

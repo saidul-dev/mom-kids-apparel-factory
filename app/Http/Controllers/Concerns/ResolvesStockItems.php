@@ -21,19 +21,22 @@ trait ResolvesStockItems
      * Every active simple product / variant as a picker option. With a
      * $siteId each option carries its live balance there; $inStockOnly
      * additionally drops anything with nothing on hand; $type limits it
-     * to one Product::TYPES key (raw_material / finished_good).
+     * to one Product::TYPES key (raw_material / finished_good), and
+     * $materialKind to one Product::MATERIAL_KINDS key (fabric / accessory).
      */
-    protected function stockItemOptions(?int $siteId = null, bool $inStockOnly = false, ?string $type = null): Collection
+    protected function stockItemOptions(?int $siteId = null, bool $inStockOnly = false, ?string $type = null, ?string $materialKind = null): Collection
     {
         $products = Product::with('stockUnit')
             ->where('status', true)->where('has_variants', false)
             ->when($type, fn ($q) => $q->where('type', $type))
+            ->when($materialKind, fn ($q) => $q->where('material_kind', $materialKind))
             ->orderBy('name')->get();
 
         $variants = ProductVariant::with(['product.stockUnit', 'attributeValues'])
             ->where('status', true)
             ->whereHas('product', fn ($q) => $q->where('status', true)->where('has_variants', true)
-                ->when($type, fn ($q) => $q->where('type', $type)))
+                ->when($type, fn ($q) => $q->where('type', $type))
+                ->when($materialKind, fn ($q) => $q->where('material_kind', $materialKind)))
             ->get();
 
         $simpleBalances = collect();

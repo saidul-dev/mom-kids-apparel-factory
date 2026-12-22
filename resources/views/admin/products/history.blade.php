@@ -6,7 +6,7 @@
                 <h2 class="text-2xl font-bold text-brand-900">{{ __('Stock History') }}</h2>
                 <p class="text-sm text-slate-500 mt-0.5">{{ $product->name }} ({{ $product->sku }}) — {{ __('every stock movement, newest first.') }}</p>
             </div>
-            <a href="{{ route('products.index') }}" class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">
+            <a href="{{ route('products.index', ['type' => $product->type]) }}" class="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">
                 {{ __('Back to Products') }}
             </a>
         </div>

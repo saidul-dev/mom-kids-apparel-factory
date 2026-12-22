@@ -91,7 +91,7 @@ class CuttingController extends Controller implements HasMiddleware
                 ];
             });
 
-        $fabricOptions = $site ? $this->stockItemOptions($site->id, true, 'raw_material') : collect();
+        $fabricOptions = $site ? $this->stockItemOptions($site->id, true, 'raw_material', 'fabric') : collect();
         if (! $request->user()->can('production.approve')) {
             $fabricOptions = $fabricOptions->map(fn ($o) => Arr::except($o, ['cost', 'price']));
         }
@@ -138,6 +138,11 @@ class CuttingController extends Controller implements HasMiddleware
 
         $site = Site::findOrFail($validated['site_id']);
         $fabrics = $this->resolveMaterials($validated['fabrics'], $site, 'fabrics');
+        foreach ($fabrics as $i => $m) {
+            if (! $m['product']->isFabric()) {
+                throw ValidationException::withMessages(["fabrics.{$i}.item" => "{$m['product']->name} is an accessory, not a fabric."]);
+            }
+        }
 
         // Photos are stored before the transaction; a failure there leaves
         // only orphan files, never half a cutting.

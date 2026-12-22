@@ -205,7 +205,7 @@
                         {{ __('Another fabric') }}
                     </button>
                     @if ($fabricOptions->isEmpty())
-                    <p class="mt-2 text-xs text-amber-600">{{ __('No raw material in stock at :site — purchase fabric first.', ['site' => $site->name]) }}</p>
+                    <p class="mt-2 text-xs text-amber-600">{{ __('No fabric in stock at :site — purchase fabric first, or mark the item as Fabric under Fabric & Accessories.', ['site' => $site->name]) }}</p>
                     @endif
 
                     <div class="mt-4">

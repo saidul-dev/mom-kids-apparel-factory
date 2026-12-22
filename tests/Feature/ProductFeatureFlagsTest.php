@@ -49,7 +49,7 @@ class ProductFeatureFlagsTest extends TestCase
                 'track_expiry' => '1',
                 'track_batch' => '0',
             ]))
-            ->assertRedirect(route('products.index'));
+            ->assertRedirect(route('products.index', ['type' => 'finished_good']));
 
         $product = Product::firstWhere('sku', 'BASIC-1');
         $this->assertTrue($product->track_expiry);
@@ -65,7 +65,7 @@ class ProductFeatureFlagsTest extends TestCase
                 'guarantee_period' => null,
                 'guarantee_unit' => 'years', // should be nulled since period is null
             ]))
-            ->assertRedirect(route('products.index'));
+            ->assertRedirect(route('products.index', ['type' => 'finished_good']));
 
         $product = Product::firstWhere('sku', 'BASIC-1');
         $this->assertSame(12, $product->warranty_period);

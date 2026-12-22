@@ -40,7 +40,10 @@ class GarmentsFactorySeeder extends Seeder
         ];
 
         foreach ($rawMaterials as $item) {
-            $this->product($item['name'], 'raw_material', $categories['Raw Material'], $units[$item['unit']], 0, $item['reorder']);
+            $material = $this->product($item['name'], 'raw_material', $categories['Raw Material'], $units[$item['unit']], 0, $item['reorder']);
+            if (! $material->material_kind) {
+                $material->update(['material_kind' => str_contains($item['name'], 'Fabric') ? 'fabric' : 'accessory']);
+            }
         }
 
         $finishedGoods = [

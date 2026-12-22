@@ -53,7 +53,7 @@ class ProductSkuAndPhotosTest extends TestCase
     public function test_sku_is_built_from_the_name(): void
     {
         $this->post(route('products.store'), $this->payload(['name' => 'Girls Silk Frock']))->assertSessionHasNoErrors();
-        $this->post(route('products.store'), $this->payload(['name' => 'Silk Fabric', 'type' => 'raw_material']))->assertSessionHasNoErrors();
+        $this->post(route('products.store'), $this->payload(['name' => 'Silk Fabric', 'type' => 'raw_material', 'material_kind' => 'fabric']))->assertSessionHasNoErrors();
         $this->post(route('products.store'), $this->payload(['name' => 'Soft Fleece']))->assertSessionHasNoErrors();
         $this->post(route('products.store'), $this->payload(['name' => 'Kids Pajama Set Winter']))->assertSessionHasNoErrors();
 
@@ -65,7 +65,7 @@ class ProductSkuAndPhotosTest extends TestCase
 
     public function test_sku_preview_matches_what_save_will_use(): void
     {
-        $this->post(route('products.store'), $this->payload(['name' => 'Silk Fabric', 'type' => 'raw_material']));
+        $this->post(route('products.store'), $this->payload(['name' => 'Silk Fabric', 'type' => 'raw_material', 'material_kind' => 'fabric']));
 
         $this->getJson(route('products.next-sku', ['name' => 'Soft Fleece']))->assertOk()->assertJson(['sku' => 'SF-002']);
         $this->getJson(route('products.next-sku', ['name' => 'Baby Romper']))->assertOk()->assertJson(['sku' => 'BR-001']);

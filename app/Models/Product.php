@@ -19,9 +19,18 @@ class Product extends Model
         'finished_good' => 'Finished Goods',
     ];
 
+    /**
+     * What a raw material is: only Fabric is offered on a Cutting.
+     */
+    public const MATERIAL_KINDS = [
+        'fabric' => 'Fabric',
+        'accessory' => 'Accessory',
+    ];
+
     protected $fillable = [
         'name',
         'type',
+        'material_kind',
         'sku',
         'barcode',
         'category_id',
@@ -172,6 +181,11 @@ class Product extends Model
     public function isRawMaterial(): bool
     {
         return $this->type === 'raw_material';
+    }
+
+    public function isFabric(): bool
+    {
+        return $this->isRawMaterial() && $this->material_kind === 'fabric';
     }
 
     public function isVariable(): bool

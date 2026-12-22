@@ -16,13 +16,13 @@
 
     <!-- Type -->
     <div class="lg:col-span-3 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-        <h3 class="font-bold text-brand-900">{{ __('Product Type') }}</h3>
-        <p class="mb-4 text-xs text-slate-400">{{ __('Raw material is used in production; finished goods are what you make and sell.') }}</p>
+        <h3 class="font-bold text-brand-900">{{ __('Item Type') }}</h3>
+        <p class="mb-4 text-xs text-slate-400">{{ __('Fabric and accessories go into production; garments are what you make and sell.') }}</p>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             @foreach ([
-                'raw_material' => [__('Raw Material'), __('Fabric, thread, buttons, poly bags…'), 'M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z'],
-                'finished_good' => [__('Finished Goods'), __('Garments ready to sell — frock, t-shirt, romper…'), 'M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007ZM8.625 10.5a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm7.5 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z'],
+                'raw_material' => [__('Fabric / Accessory'), __('Raw material — fabric, thread, buttons, poly bags…'), 'M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z'],
+                'finished_good' => [__('Garment'), __('What you make and sell — frock, t-shirt, romper…'), 'M15.75 10.5V6a3.75 3.75 0 1 0-7.5 0v4.5m11.356-1.993 1.263 12c.07.665-.45 1.243-1.119 1.243H4.25a1.125 1.125 0 0 1-1.12-1.243l1.264-12A1.125 1.125 0 0 1 5.513 7.5h12.974c.576 0 1.059.435 1.119 1.007ZM8.625 10.5a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm7.5 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z'],
             ] as $value => [$label, $hint, $icon])
             <label class="flex cursor-pointer items-center gap-4 rounded-xl p-4 transition"
                    :class="type === '{{ $value }}' ? 'ring-2 ring-brand-600 bg-brand-50' : 'ring-1 ring-slate-200 hover:bg-slate-50'">
@@ -40,6 +40,31 @@
             @endforeach
         </div>
         <x-input-error class="mt-2" :messages="$errors->get('type')" />
+
+        {{-- Raw material only: Fabric is what a Cutting picks from. --}}
+        <div x-show="type === 'raw_material'" x-cloak class="mt-5 border-t border-slate-100 pt-4"
+             x-data="{ kind: @js(old('material_kind', $product->material_kind ?? request('kind', 'fabric'))) }">
+            <p class="text-sm font-semibold text-slate-700">{{ __('What kind of material?') }}</p>
+            <p class="mb-3 text-xs text-slate-400">{{ __('Only Fabric shows up when entering a Cutting.') }}</p>
+            <div class="inline-flex flex-wrap gap-2">
+                @foreach (['fabric' => [__('Fabric'), __('Silk, cotton, rib, net…')], 'accessory' => [__('Accessory'), __('Thread, button, lace, elastic, poly…')]] as $value => [$label, $hint])
+                <label class="flex cursor-pointer items-center gap-3 rounded-xl px-4 py-2.5 transition"
+                       :class="kind === '{{ $value }}' ? 'ring-2 ring-brand-600 bg-brand-50' : 'ring-1 ring-slate-200 hover:bg-slate-50'">
+                    <input type="radio" name="material_kind" value="{{ $value }}" x-model="kind" class="sr-only"
+                           :disabled="type !== 'raw_material'">
+                    <span class="grid h-5 w-5 place-items-center rounded-full ring-1"
+                          :class="kind === '{{ $value }}' ? 'bg-brand-800 ring-brand-800' : 'bg-white ring-slate-300'">
+                        <span class="h-2 w-2 rounded-full bg-white" x-show="kind === '{{ $value }}'"></span>
+                    </span>
+                    <span>
+                        <span class="block text-sm font-semibold text-slate-800">{{ $label }}</span>
+                        <span class="block text-xs text-slate-500">{{ $hint }}</span>
+                    </span>
+                </label>
+                @endforeach
+            </div>
+            <x-input-error class="mt-2" :messages="$errors->get('material_kind')" />
+        </div>
     </div>
 
     <!-- Image -->
@@ -342,5 +367,5 @@
 
 <div class="mt-5 flex items-center gap-3">
     <x-primary-button>{{ $editing ? __('Update Product') : __('Create Product') }}</x-primary-button>
-    <a href="{{ route('products.index') }}" class="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">{{ __('Cancel') }}</a>
+    <a href="{{ route('products.index', array_filter(['type' => $product->type ?? request('type')])) }}" class="rounded-lg px-4 py-2 text-sm font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50">{{ __('Cancel') }}</a>
 </div>
