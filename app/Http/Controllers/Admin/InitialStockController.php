@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\ResolvesStockItems;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
-use App\Models\ProductVariant;
 use App\Models\Site;
 use App\Models\StockMovement;
 use Illuminate\Http\Request;
@@ -14,8 +14,21 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
+/**
+ * Opening Quantity: stock that was already on hand before it came through
+ * the software — garments per size (sellable straight away) and fabric /
+ * accessories — entered with its cost per unit.
+ *
+ * Unlike the old one-time form, an item can be given opening quantity again
+ * (e.g. an older lot of a size the factory has since cut more of); every
+ * row is its own `initial_stock` movement, and the item's average cost is
+ * recalculated from it. A garment entry can carry the Lot / Production No
+ * it came from, kept as the movement's batch no.
+ */
 class InitialStockController extends Controller implements HasMiddleware
 {
+    use ResolvesStockItems;
+
     public static function middleware(): array
     {
         return [
@@ -23,53 +36,27 @@ class InitialStockController extends Controller implements HasMiddleware
         ];
     }
 
-    /**
-     * Bulk opening-stock entry: pick a Site, then enter quantity/cost for
-     * every eligible product (and, for variable products, every eligible
-     * variant) in one form submit.
-     */
     public function index(Request $request)
     {
         $sites = Site::where('status', true)->orderBy('name')->get();
         $site = Site::find($this->dutySiteId($request));
 
-        $products = collect();
-        $variantGroups = collect();
+        $garments = collect();
+        $materialOptions = collect();
+        $recent = collect();
 
         if ($site) {
-            // Once a product/variant has ANY movement at this site (initial
-            // stock, purchase, sale, ...) its history has already started —
-            // an initial-stock entry after that would double-count on top of
-            // real transactions, so it drops out of this list for good.
-            $movements = StockMovement::where('site_id', $site->id)->get(['product_id', 'product_variant_id']);
-            $seededProductIds = $movements->whereNull('product_variant_id')->pluck('product_id');
-            $seededVariantIds = $movements->whereNotNull('product_variant_id')->pluck('product_variant_id');
-
-            $products = Product::with('stockUnit')
-                ->where('status', true)
-                ->where('has_variants', false)
-                ->whereNotIn('id', $seededProductIds)
-                ->orderBy('name')
+            $garments = $this->garments($site->id);
+            $materialOptions = $this->stockItemOptions($site->id, false, 'raw_material');
+            $recent = StockMovement::with(['product.stockUnit', 'productVariant'])
+                ->where('site_id', $site->id)
+                ->where('type', 'initial_stock')
+                ->latest('id')
+                ->limit(15)
                 ->get();
-
-            $variantGroups = Product::with(['stockUnit', 'variants.attributeValues'])
-                ->where('status', true)
-                ->where('has_variants', true)
-                ->orderBy('name')
-                ->get()
-                ->map(function (Product $product) use ($seededVariantIds) {
-                    $product->setRelation('variants', $product->variants
-                        ->where('status', true)
-                        ->whereNotIn('id', $seededVariantIds)
-                        ->values());
-
-                    return $product;
-                })
-                ->filter(fn (Product $product) => $product->variants->isNotEmpty())
-                ->values();
         }
 
-        return view('admin.stock.initial', compact('sites', 'site', 'products', 'variantGroups'));
+        return view('admin.stock.initial', compact('sites', 'site', 'garments', 'materialOptions', 'recent'));
     }
 
     public function store(Request $request)
@@ -77,116 +64,158 @@ class InitialStockController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'site_id' => ['required', 'integer', 'exists:sites,id'],
             'moved_at' => ['required', 'date'],
-            'products' => ['nullable', 'array'],
-            'products.*.quantity' => ['nullable', 'numeric', 'min:0'],
-            'products.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
-            'products.*.batch_no' => ['nullable', 'string', 'max:100'],
-            'products.*.expiry_date' => ['nullable', 'date'],
-            'products.*.serial_no' => ['nullable', 'string', 'max:100'],
-            'variants' => ['nullable', 'array'],
-            'variants.*.quantity' => ['nullable', 'numeric', 'min:0'],
-            'variants.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
-            'variants.*.batch_no' => ['nullable', 'string', 'max:100'],
-            'variants.*.expiry_date' => ['nullable', 'date'],
-            'variants.*.serial_no' => ['nullable', 'string', 'max:100'],
+            'kind' => ['required', 'in:garment,material'],
+            // Garment: one item, a row per size.
+            'product_id' => ['required_if:kind,garment', 'nullable', 'integer'],
+            'lot_no' => ['nullable', 'string', 'max:100'],
+            'sizes' => ['nullable', 'array'],
+            'sizes.*.variant_id' => ['nullable', 'integer'],
+            'sizes.*.quantity' => ['nullable', 'numeric', 'min:0'],
+            'sizes.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
+            // Fabric & accessories: any number of rows.
+            'materials' => ['nullable', 'array'],
+            'materials.*.item' => ['nullable', 'string'],
+            'materials.*.quantity' => ['nullable', 'numeric', 'min:0'],
+            'materials.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
+        ], [
+            'product_id.required_if' => 'Pick the garment.',
         ]);
 
-        $productRows = collect($validated['products'] ?? []);
-        $variantRows = collect($validated['variants'] ?? []);
+        $site = Site::findOrFail($validated['site_id']);
+        $entries = $validated['kind'] === 'garment'
+            ? $this->garmentEntries($validated)
+            : $this->materialEntries($validated);
 
-        // Only real, eligible records (guards against a tampered id key).
-        $validProductIds = Product::whereIn('id', $productRows->keys())
-            ->where('has_variants', false)
-            ->pluck('id')
-            ->all();
-
-        $validVariants = ProductVariant::whereIn('id', $variantRows->keys())->get()->keyBy('id');
-
-        // Never seed a product/variant/site that already has ANY movement —
-        // history is never overwritten or double-counted, only corrected via adjustments.
-        $seeded = StockMovement::where('site_id', $validated['site_id'])
-            ->where(function ($q) use ($validProductIds, $validVariants) {
-                $q->whereIn('product_id', $validProductIds)
-                    ->orWhereIn('product_variant_id', $validVariants->keys());
-            })
-            ->get(['product_id', 'product_variant_id']);
-
-        $seededProductIds = $seeded->whereNull('product_variant_id')->pluck('product_id')->all();
-        $seededVariantIds = $seeded->whereNotNull('product_variant_id')->pluck('product_variant_id')->all();
-
-        $productsToInsert = $productRows->filter(fn ($row, $productId) => in_array($productId, $validProductIds)
-            && ! in_array($productId, $seededProductIds)
-            && ! empty($row['quantity'])
-            && $row['quantity'] > 0
-        );
-
-        $variantsToInsert = $variantRows->filter(fn ($row, $variantId) => $validVariants->has($variantId)
-            && ! in_array($variantId, $seededVariantIds)
-            && ! empty($row['quantity'])
-            && $row['quantity'] > 0
-        );
-
-        if ($productsToInsert->isEmpty() && $variantsToInsert->isEmpty()) {
-            return back()->with('error', 'Enter a quantity for at least one product.');
-        }
-
-        // Unit cost is how this item's average cost gets seeded — every row
-        // that's actually being inserted needs one, even though the column
-        // stays optional at the validation level (most rows in this bulk
-        // form are left blank/zero to skip them).
-        $missingCost = collect();
-        foreach ($productsToInsert as $productId => $row) {
-            if (empty($row['unit_cost']) || $row['unit_cost'] <= 0) {
-                $missingCost["products.{$productId}.unit_cost"] = 'Unit cost is required.';
-            }
-        }
-        foreach ($variantsToInsert as $variantId => $row) {
-            if (empty($row['unit_cost']) || $row['unit_cost'] <= 0) {
-                $missingCost["variants.{$variantId}.unit_cost"] = 'Unit cost is required.';
-            }
-        }
-        if ($missingCost->isNotEmpty()) {
-            throw ValidationException::withMessages($missingCost->all());
-        }
-
-        DB::transaction(function () use ($productsToInsert, $variantsToInsert, $validVariants, $validated) {
-            foreach ($productsToInsert as $productId => $row) {
+        DB::transaction(function () use ($entries, $site, $validated) {
+            foreach ($entries as $e) {
                 StockMovement::create([
-                    'product_id' => $productId,
-                    'site_id' => $validated['site_id'],
+                    'product_id' => $e['product']->id,
+                    'product_variant_id' => $e['variant']?->id,
+                    'site_id' => $site->id,
                     'type' => 'initial_stock',
-                    'quantity' => $row['quantity'],
-                    'unit_cost' => $row['unit_cost'] ?? null,
-                    'batch_no' => $row['batch_no'] ?? null,
-                    'expiry_date' => $row['expiry_date'] ?? null,
-                    'serial_no' => $row['serial_no'] ?? null,
-                    'moved_at' => $validated['moved_at'],
-                    'created_by' => Auth::id(),
-                ]);
-            }
-
-            foreach ($variantsToInsert as $variantId => $row) {
-                $variant = $validVariants[$variantId];
-
-                StockMovement::create([
-                    'product_id' => $variant->product_id,
-                    'product_variant_id' => $variant->id,
-                    'site_id' => $validated['site_id'],
-                    'type' => 'initial_stock',
-                    'quantity' => $row['quantity'],
-                    'unit_cost' => $row['unit_cost'] ?? null,
-                    'batch_no' => $row['batch_no'] ?? null,
-                    'expiry_date' => $row['expiry_date'] ?? null,
-                    'serial_no' => $row['serial_no'] ?? null,
+                    'quantity' => $e['quantity'],
+                    'unit_cost' => $e['unit_cost'],
+                    'batch_no' => $e['lot_no'] ?? null,
+                    'note' => 'Opening quantity',
                     'moved_at' => $validated['moved_at'],
                     'created_by' => Auth::id(),
                 ]);
             }
         });
 
-        $count = $productsToInsert->count() + $variantsToInsert->count();
+        $total = collect($entries)->sum('quantity');
 
-        return redirect()->route('stock.initial.index', ['site_id' => $validated['site_id']])
-            ->with('success', "{$count} item(s) opening stock saved.");
+        return redirect()->route('stock.initial.index', ['site_id' => $site->id, 'tab' => $validated['kind']])
+            ->with('success', count($entries).' line(s), '.rtrim(rtrim(number_format($total, 2), '0'), '.').' in total, added as opening quantity.');
+    }
+
+    /**
+     * Every active garment with its sizes and what each has on hand here.
+     */
+    protected function garments(int $siteId)
+    {
+        $balances = StockMovement::where('site_id', $siteId)
+            ->selectRaw("product_id, product_variant_id, SUM(CASE WHEN direction = 'in' THEN quantity ELSE -quantity END) as balance")
+            ->groupBy('product_id', 'product_variant_id')
+            ->get()
+            ->mapWithKeys(fn ($r) => [$r->product_id.'-'.($r->product_variant_id ?? 0) => (float) $r->balance]);
+
+        return Product::with(['stockUnit', 'variants' => fn ($q) => $q->where('status', true), 'variants.attributeValues'])
+            ->where('type', 'finished_good')->where('status', true)
+            ->orderBy('name')->get()
+            ->map(fn (Product $p) => [
+                'id' => $p->id,
+                'name' => $p->name,
+                'sku' => $p->sku,
+                'unit' => $p->stockUnit?->short_name ?? 'pcs',
+                'sizes' => $p->has_variants
+                    ? $p->variants
+                        ->sortBy(fn ($v) => $v->attributeValues->first()?->sort_order ?? 999)
+                        ->values()
+                        ->map(fn ($v) => [
+                            'variant_id' => $v->id,
+                            'label' => $v->label,
+                            'balance' => round($balances[$p->id.'-'.$v->id] ?? 0, 2),
+                            'cost' => round((float) ($v->estimated_cost ?: $p->estimated_cost), 2),
+                        ])
+                    : [[
+                        'variant_id' => null,
+                        'label' => __('All pieces'),
+                        'balance' => round($balances[$p->id.'-0'] ?? 0, 2),
+                        'cost' => round((float) $p->estimated_cost, 2),
+                    ]],
+            ]);
+    }
+
+    protected function garmentEntries(array $validated): array
+    {
+        $product = Product::with('variants')->where('type', 'finished_good')->find($validated['product_id']);
+        if (! $product) {
+            throw ValidationException::withMessages(['product_id' => 'Pick the garment.']);
+        }
+
+        $entries = [];
+        foreach ($validated['sizes'] ?? [] as $i => $row) {
+            $quantity = (float) ($row['quantity'] ?? 0);
+            if ($quantity <= 0) {
+                continue;
+            }
+
+            $variant = null;
+            if ($product->has_variants) {
+                $variant = $product->variants->firstWhere('id', (int) ($row['variant_id'] ?? 0));
+                if (! $variant) {
+                    throw ValidationException::withMessages(["sizes.{$i}.quantity" => 'That size does not belong to this item.']);
+                }
+            }
+
+            if ((float) ($row['unit_cost'] ?? 0) <= 0) {
+                throw ValidationException::withMessages(["sizes.{$i}.unit_cost" => 'Enter the cost per piece.']);
+            }
+
+            $entries[] = [
+                'product' => $product,
+                'variant' => $variant,
+                'quantity' => $quantity,
+                'unit_cost' => (float) $row['unit_cost'],
+                'lot_no' => filled($validated['lot_no'] ?? null) ? trim($validated['lot_no']) : null,
+            ];
+        }
+
+        if (! $entries) {
+            throw ValidationException::withMessages(['sizes' => 'Enter the quantity for at least one size.']);
+        }
+
+        return $entries;
+    }
+
+    protected function materialEntries(array $validated): array
+    {
+        $entries = [];
+        foreach ($validated['materials'] ?? [] as $i => $row) {
+            $quantity = (float) ($row['quantity'] ?? 0);
+            if (blank($row['item'] ?? null) && $quantity <= 0) {
+                continue; // an empty row
+            }
+
+            [$product, $variant] = $this->resolveItem($row['item'] ?? null);
+            if (! $product || ! $product->isRawMaterial()) {
+                throw ValidationException::withMessages(["materials.{$i}.item" => 'Pick a fabric or accessory.']);
+            }
+            if ($quantity <= 0) {
+                throw ValidationException::withMessages(["materials.{$i}.quantity" => 'Enter the quantity.']);
+            }
+            if ((float) ($row['unit_cost'] ?? 0) <= 0) {
+                throw ValidationException::withMessages(["materials.{$i}.unit_cost" => 'Enter the cost per unit.']);
+            }
+
+            $entries[] = ['product' => $product, 'variant' => $variant, 'quantity' => $quantity, 'unit_cost' => (float) $row['unit_cost']];
+        }
+
+        if (! $entries) {
+            throw ValidationException::withMessages(['materials' => 'Add at least one fabric or accessory.']);
+        }
+
+        return $entries;
     }
 }

@@ -109,7 +109,7 @@
                         </x-sidebar-sublink>
                         <x-sidebar-sublink :href="route('stock.initial.index')"
                             :active="request()->routeIs('stock.initial.*')">
-                            {{ __('Initial Stock') }}
+                            {{ __('Opening Quantity') }}
                         </x-sidebar-sublink>
                         <x-sidebar-sublink :href="route('stock.adjustment.index')"
                             :active="request()->routeIs('stock.adjustment.*')">
