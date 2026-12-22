@@ -38,6 +38,7 @@ class ProductionOrder extends Model
 
     protected $fillable = [
         'production_no',
+        'cutting_id',
         'site_id',
         'product_id',
         'product_variant_id',
@@ -45,6 +46,7 @@ class ProductionOrder extends Model
         'start_date',
         'status',
         'note',
+        'design_image_path',
         'created_by',
         'completed_at',
         'completed_by',
@@ -57,6 +59,42 @@ class ProductionOrder extends Model
         'completed_at' => 'date',
         'wastage_value' => 'decimal:2',
     ];
+
+    public function cutting(): BelongsTo
+    {
+        return $this->belongsTo(Cutting::class);
+    }
+
+    public function costLines(): HasMany
+    {
+        return $this->hasMany(ProductionCostLine::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * Hand-written cost of one piece of this size (sum of its costing
+     * lines), or null when no costing has been entered.
+     */
+    public function costPerPiece(): ?float
+    {
+        $lines = $this->relationLoaded('costLines') ? $this->costLines : $this->costLines()->get();
+
+        return $lines->isEmpty() ? null : round((float) $lines->sum('amount'), 2);
+    }
+
+    /**
+     * Costing can change until the lot's first pieces reach Blister/Poly —
+     * from then on finished stock has been valued at it.
+     */
+    public function costingLocked(): bool
+    {
+        return ! $this->isOpen()
+            || $this->stageEntries()->where('stage', self::FINAL_STAGE)->exists();
+    }
+
+    public function getDesignImageUrlAttribute(): ?string
+    {
+        return $this->design_image_path ? \Illuminate\Support\Facades\Storage::disk('public')->url($this->design_image_path) : null;
+    }
 
     public function site(): BelongsTo
     {
@@ -192,12 +230,21 @@ class ProductionOrder extends Model
      */
     public function wipValue(): float
     {
+        return max($this->wipBalance(), 0);
+    }
+
+    /**
+     * WIP for this lot without the floor at zero: a Cutting lot is stocked
+     * at its costing, which can be more than the material issued to it.
+     */
+    public function wipBalance(): float
+    {
         $issued = (float) $this->materials()->selectRaw('COALESCE(SUM(quantity * unit_cost), 0) as v')->value('v')
             + (float) $this->outsideWorks()->sum('amount');
         $finished = (float) $this->stageEntries()->where('stage', self::FINAL_STAGE)
             ->selectRaw('COALESCE(SUM(quantity * unit_cost), 0) as v')->value('v');
 
-        return round(max($issued - $finished - (float) $this->wastage_value, 0), 2);
+        return round($issued - $finished - (float) $this->wastage_value, 2);
     }
 
     /**

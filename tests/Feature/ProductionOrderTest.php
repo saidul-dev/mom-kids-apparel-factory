@@ -256,8 +256,8 @@ class ProductionOrderTest extends TestCase
             ->assertSee($order->production_no);
         $this->get(route('production-orders.index', ['q' => 'PRD-999']))->assertOk()->assertSee('No production matches');
         $this->get(route('production-orders.index', ['status' => 'completed']))->assertOk();
-        $this->get(route('production-orders.create'))->assertOk();
-        $this->get(route('production-orders.create', ['site_id' => $this->factory->id]))->assertOk()->assertSee('Silk Fabric');
+        $this->get(route('cuttings.create'))->assertOk();
+        $this->get(route('cuttings.create', ['site_id' => $this->factory->id]))->assertOk()->assertSee('Silk Fabric');
         $this->get(route('production-orders.show', $order))->assertOk()
             ->assertSee('PRD-000001')
             ->assertSee('Material Used')

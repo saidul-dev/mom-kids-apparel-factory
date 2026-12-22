@@ -42,6 +42,7 @@ class SettingController extends Controller implements HasMiddleware
             'vat_registration_no' => ['nullable', 'string', 'max:100'],
             'bin_no' => ['nullable', 'string', 'max:100'],
             'financial_year_start_month' => ['required', 'integer', 'between:1,12'],
+            'costing_items' => ['nullable', 'string', 'max:5000'],
             'logo' => ['nullable', 'image', 'max:2048'],
             'remove_logo' => ['nullable', 'boolean'],
         ]);

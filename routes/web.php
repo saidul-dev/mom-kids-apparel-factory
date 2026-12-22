@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\PartyController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\PieceRateController;
 use App\Http\Controllers\Admin\PieceWorkController;
+use App\Http\Controllers\Admin\CuttingController;
 use App\Http\Controllers\Admin\ProductionOrderController;
 use App\Http\Controllers\Admin\PayrollRunController;
 use App\Http\Controllers\Admin\ProductController;
@@ -127,6 +128,15 @@ Route::prefix('admin')->group(function () {
         Route::post('/production-orders/{productionOrder}/stages', [ProductionOrderController::class, 'storeStage'])->name('production-orders.stages.store');
         Route::post('/production-orders/{productionOrder}/outside-work', [ProductionOrderController::class, 'storeOutsideWork'])->name('production-orders.outside-work.store');
         Route::post('/production-orders/{productionOrder}/complete', [ProductionOrderController::class, 'complete'])->name('production-orders.complete');
+
+        // Cutting: one item, several sizes — each size becomes a production lot.
+        Route::get('/cuttings/create', [CuttingController::class, 'create'])->name('cuttings.create');
+        Route::post('/cuttings', [CuttingController::class, 'store'])->name('cuttings.store');
+        Route::get('/cuttings/{cutting}', [CuttingController::class, 'show'])->name('cuttings.show');
+        Route::post('/cuttings/{cutting}/fabrics/{fabric}/image', [CuttingController::class, 'updateFabricImage'])->name('cuttings.fabrics.image');
+        Route::post('/production-orders/{productionOrder}/design-image', [CuttingController::class, 'updateDesignImage'])->name('production-orders.design-image');
+        Route::get('/production-orders/{productionOrder}/costing', [CuttingController::class, 'editCosting'])->name('production-orders.costing.edit');
+        Route::put('/production-orders/{productionOrder}/costing', [CuttingController::class, 'updateCosting'])->name('production-orders.costing.update');
 
         // Customer orders from the Factory / wholesale Outlet: Order -> Deliver.
         Route::resource('sales-orders', SalesOrderController::class)->only(['index', 'create', 'store', 'show'])

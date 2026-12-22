@@ -49,7 +49,7 @@ class DutySiteTest extends TestCase
 
         $this->get(route('purchases.create'))->assertOk()->assertViewHas('site', fn ($site) => $site?->is($this->factory));
         $this->get(route('sales-orders.create'))->assertOk()->assertViewHas('site', fn ($site) => $site?->is($this->factory));
-        $this->get(route('production-orders.create'))->assertOk()->assertViewHas('site', fn ($site) => $site?->is($this->factory));
+        $this->get(route('cuttings.create'))->assertOk()->assertViewHas('site', fn ($site) => $site?->is($this->factory));
         $this->get(route('stock.report'))->assertOk()->assertViewHas('site', fn ($site) => $site?->is($this->factory));
         $this->get(route('stock.transfers.create'))->assertOk()->assertViewHas('fromSite', fn ($site) => $site?->is($this->factory));
 

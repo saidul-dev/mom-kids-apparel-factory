@@ -22,7 +22,7 @@
             <p class="mb-5 text-sm text-slate-500">{{ __('Fabric is taken from this site\'s stock.') }}</p>
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 @foreach ($sites->sortByDesc(fn ($s) => $s->type === 'Factory') as $s)
-                <a href="{{ route('production-orders.create', ['site_id' => $s->id]) }}"
+                <a href="{{ route('production-orders.create', ['site_id' => $s->id, 'single' => 1]) }}"
                    class="group flex items-center gap-4 rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 transition hover:-translate-y-0.5 hover:shadow-md hover:ring-brand-300">
                     <span class="grid h-12 w-12 shrink-0 place-items-center rounded-xl {{ $s->type === 'Factory' ? 'bg-brand-800 text-white' : 'bg-slate-100 text-slate-500' }}">
                         <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.7" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 21h19.5m-18-18v18m10.5-18v18m6-13.5V21M6.75 6.75h.75m-.75 3h.75m-.75 3h.75m3-6h.75m-.75 3h.75m-.75 3h.75M6.75 21v-3.375c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125V21M3 3h12m-.75 4.5H21m-3.75 3.75h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Zm0 3h.008v.008h-.008v-.008Z"/></svg>
@@ -187,7 +187,7 @@
                                 <dt class="text-slate-500">{{ __('Factory') }}</dt>
                                 <dd class="text-right font-semibold text-slate-800">
                                     {{ $site->name }}
-                                    <a href="{{ route('production-orders.create') }}" class="ml-1 text-xs font-medium text-accent-600 hover:text-accent-800">{{ __('change') }}</a>
+                                    <a href="{{ route('production-orders.create', ['single' => 1]) }}" class="ml-1 text-xs font-medium text-accent-600 hover:text-accent-800">{{ __('change') }}</a>
                                 </dd>
                             </div>
                             <div class="flex items-center justify-between gap-3 px-5 py-3">

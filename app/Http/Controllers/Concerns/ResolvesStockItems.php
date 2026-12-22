@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Site;
 use App\Models\StockMovement;
 use Illuminate\Support\Collection;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Shared "product-{id}" / "variant-{id}" item picker used by the
@@ -120,5 +122,39 @@ trait ResolvesStockItems
     protected function averageCost(Product $product, ?ProductVariant $variant): float
     {
         return (float) ($variant->estimated_cost ?? $product->estimated_cost);
+    }
+
+    /**
+     * Validate picker rows against stock at $site and capture each one's
+     * current average cost. $field is the request key, for error messages.
+     */
+    protected function resolveMaterials(array $rows, Site $site, string $field): array
+    {
+        $materials = [];
+
+        foreach ($rows as $i => $row) {
+            [$product, $variant] = $this->resolveItem($row['item']);
+
+            if (! $product || ! $product->isRawMaterial()) {
+                throw ValidationException::withMessages(["{$field}.{$i}.item" => 'Pick a raw material.']);
+            }
+
+            $balance = StockMovement::balanceFor($product->id, $variant?->id, $site->id);
+
+            if ((float) $row['quantity'] > $balance) {
+                throw ValidationException::withMessages([
+                    "{$field}.{$i}.quantity" => "{$this->itemLabel($product, $variant)}: only {$balance} in stock at {$site->name}.",
+                ]);
+            }
+
+            $materials[] = [
+                'product' => $product,
+                'variant' => $variant,
+                'quantity' => (float) $row['quantity'],
+                'unit_cost' => $this->averageCost($product, $variant),
+            ];
+        }
+
+        return $materials;
     }
 }

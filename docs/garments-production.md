@@ -59,6 +59,40 @@ Each production has a tracking number (`PRD-000001`, searchable on the
 list) and is **one item in one size** (product or variant) at one Site —
 another size is another production.
 
+**Cutting (the way new productions start).** Route `admin/cuttings*`
+(`cuttings.*`), `CuttingController`; tables `cuttings`, `cutting_fabrics`,
+`production_cost_lines`; `production_orders.cutting_id`. One cutting
+(`CUT-000001`, numbered automatically) is one finished item cut in several
+sizes: pick the item and its sizes are listed with a pcs box each; "Add
+size" offers Size values the item doesn't have yet and creates that variant
+on save. Fabric lines take the quantity in the fabric's own unit and an
+optional photo (camera or gallery, compressed in the browser). On save:
+
+- one `production_consumption` out per fabric (reference: the cutting) and
+  one voucher **Dr Work in Progress / Cr Inventory**;
+- one production lot per size (`CUT-000001-14-16`) with its cutting
+  recorded, and each fabric split over the lots by pieces cut
+  (`production_materials`, no extra movements).
+
+The cutting page shows the fabric (photos can be added or changed later
+from any device) and one card per size with its stage progress, design
+photo and cost per pc. Sewing → Finishing → Blister/Poly are then entered
+per size on the lot page, as below.
+
+**Size costing** (`production-orders.costing.*`, `production.approve` — the
+floor never sees it): name + amount per piece (Fabric 210, Lace 20,
+Sewing 25…). Names come from Settings → Business Profile → Production
+Costing Items, or "Other" with a typed name. A cutting lot can't go to
+Blister/Poly without costing; Blister/Poly stocks it at that cost per pc
+(**Dr Inventory / Cr WIP**), and from then on the costing is locked.
+Completing a cutting lot clears whatever WIP is left either way: a
+positive balance is wastage as before; a negative one (the costing also
+covers sewing and other costs never issued through WIP) is posted
+**Dr WIP / Cr Production Wastage**.
+
+The single-size form below is still reachable at
+`production-orders.create?single=1`; its lots keep the WIP-average cost.
+
 **Creating a production is the cutting step.** Pick the Factory → item &
 size → the fabric used → pieces cut. Fabric is an ordinary inventory item
 entered in its own stock unit, whatever that is (Roll, Gaj…): e.g. Silk

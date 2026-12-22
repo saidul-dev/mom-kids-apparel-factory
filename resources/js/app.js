@@ -151,6 +151,118 @@ Alpine.data('productForm', (initial) => ({
     },
 }));
 
+// New Cutting: pick the item, enter pieces per size (adding sizes it
+// doesn't have yet), and the fabric used with an optional photo each.
+Alpine.data('cuttingForm', (initial) => ({
+    products: initial.products || [],
+    sizeValues: initial.sizeValues || [],
+    fabricOptions: initial.fabricOptions || [],
+    product: null,
+    sizes: [],
+    fabrics: [],
+    nextKey: 1,
+
+    init() {
+        if (initial.productId) this.pickProduct(initial.productId);
+        this.addFabric();
+    },
+
+    pickProduct(id) {
+        this.product = this.products.find((p) => String(p.id) === String(id)) || null;
+        if (!this.product) {
+            this.sizes = [];
+            return;
+        }
+        this.sizes = this.product.has_variants
+            ? this.product.sizes.map((s) => ({ ...s, key: 'v' + s.variant_id, pcs: '', isNew: false }))
+            : [{ key: 'std', variant_id: null, size_value_id: null, label: this.product.can_add_sizes && this.sizeValues.length ? 'No size' : 'All pieces', pcs: '', isNew: false }];
+    },
+
+    get missingSizes() {
+        const taken = new Set(this.sizes.map((s) => s.size_value_id).filter(Boolean));
+        return this.sizeValues.filter((v) => !taken.has(v.id));
+    },
+
+    addSize(value) {
+        // Once an item without sizes gets a real size, every piece needs one:
+        // the "No size" row goes.
+        this.sizes = this.sizes.filter((s) => s.key !== 'std');
+        this.sizes.push({ key: 's' + value.id, variant_id: null, size_value_id: value.id, label: value.value, pcs: '', isNew: true });
+        const order = new Map(this.sizeValues.map((v, i) => [v.id, i]));
+        this.sizes.sort((a, b) => (order.get(a.size_value_id) ?? -1) - (order.get(b.size_value_id) ?? -1));
+    },
+
+    removeSize(i) {
+        this.sizes.splice(i, 1);
+    },
+
+    get totalPcs() {
+        return this.sizes.reduce((sum, s) => sum + (parseInt(s.pcs, 10) || 0), 0);
+    },
+
+    get cutSizes() {
+        return this.sizes.filter((s) => (parseInt(s.pcs, 10) || 0) > 0).length;
+    },
+
+    addFabric() {
+        this.fabrics.push({ key: this.nextKey++, item: '', quantity: '', preview: null });
+    },
+
+    removeFabric(i) {
+        this.fabrics.splice(i, 1);
+    },
+
+    optionFor(f) {
+        return this.fabricOptions.find((o) => o.id === f.item) || null;
+    },
+
+    setPhoto(f, event) {
+        const file = event.target.files[0];
+        f.preview = file ? URL.createObjectURL(file) : null;
+    },
+
+    get ready() {
+        return this.product && this.totalPcs > 0
+            && this.fabrics.length > 0
+            && this.fabrics.every((f) => f.item && Number(f.quantity) > 0);
+    },
+}));
+
+// Costing of one size: rows of name + amount per piece. A name from the
+// list, or "Other" with a typed name.
+Alpine.data('costingForm', (initial) => ({
+    names: initial.names || [],
+    pcs: Number(initial.pcs) || 0,
+    lines: [],
+    nextKey: 1,
+
+    init() {
+        const rows = initial.lines && initial.lines.length ? initial.lines : this.names.slice(0, 1).map((n) => ({ name: n, amount: '' }));
+        rows.forEach((r) => this.addLine(r.name, r.amount));
+    },
+
+    addLine(name = '', amount = '') {
+        const known = this.names.includes(name);
+        this.lines.push({ key: this.nextKey++, choice: known || !name ? name : '__other', other: known ? '' : name, amount });
+    },
+
+    removeLine(i) {
+        this.lines.splice(i, 1);
+    },
+
+    nameOf(line) {
+        return line.choice === '__other' ? line.other : line.choice;
+    },
+
+    get perPiece() {
+        return this.lines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+    },
+
+    money(v) {
+        return (Math.round(v * 100) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    },
+}));
+
 Alpine.data('productGallery', (initial) => ({
     existing: initial.existing || [],
     newFiles: [],

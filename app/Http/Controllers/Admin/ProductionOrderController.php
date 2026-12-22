@@ -109,6 +109,12 @@ class ProductionOrderController extends Controller implements HasMiddleware
      */
     public function create(Request $request)
     {
+        // New productions start as a Cutting (one item, several sizes);
+        // the single-size form stays only behind ?single=1.
+        if (! $request->boolean('single')) {
+            return redirect()->route('cuttings.create', $request->only('site_id'));
+        }
+
         $sites = Site::where('status', true)->orderBy('name')->get();
         $site = Site::find($this->dutySiteId($request));
 
@@ -176,7 +182,7 @@ class ProductionOrderController extends Controller implements HasMiddleware
     public function show(ProductionOrder $productionOrder)
     {
         $productionOrder->load([
-            'site', 'product.stockUnit', 'productVariant.attributeValues', 'createdBy', 'completedBy',
+            'site', 'product.stockUnit', 'productVariant.attributeValues', 'createdBy', 'completedBy', 'cutting', 'costLines',
             'stageEntries' => fn ($q) => $q->orderByDesc('entry_date')->orderByDesc('id'),
             'stageEntries.createdBy',
             'stageEntries.materials.product.stockUnit',
@@ -335,6 +341,14 @@ class ProductionOrderController extends Controller implements HasMiddleware
             ]);
         }
 
+        // A size cut under a Cutting goes into stock at its hand-written
+        // costing, so it can't be packed before that costing exists.
+        if ($stage === ProductionOrder::FINAL_STAGE && $productionOrder->cutting_id && $productionOrder->costPerPiece() === null) {
+            throw ValidationException::withMessages([
+                'quantity' => 'Enter the costing for this size before sending pieces to Blister / Poly.',
+            ]);
+        }
+
         $materials = $this->resolveMaterials($validated['materials'] ?? [], $productionOrder->site, 'materials');
 
         DB::transaction(function () use ($productionOrder, $validated, $stage, $quantity, $materials, $workers) {
@@ -370,19 +384,28 @@ class ProductionOrderController extends Controller implements HasMiddleware
         }
 
         DB::transaction(function () use ($productionOrder) {
-            $wip = $productionOrder->wipValue();
+            // A Cutting lot is stocked at its costing, which also covers
+            // things never issued through WIP (sewing...), so its WIP can end
+            // below zero — cleared the other way round.
+            $wip = $productionOrder->wipBalance();
 
-            if ($wip > 0) {
+            if (abs($wip) >= 0.01) {
+                $amount = abs($wip);
                 LedgerService::post([
                     'type' => 'production',
                     'date' => now()->toDateString(),
                     'site_id' => $productionOrder->site_id,
-                    'narration' => "Wastage written off on closing {$productionOrder->production_no}",
+                    'narration' => $wip > 0
+                        ? "Wastage written off on closing {$productionOrder->production_no}"
+                        : "Costing above material cost on closing {$productionOrder->production_no}",
                     'reference' => $productionOrder,
                     'created_by' => Auth::id(),
-                    'lines' => [
-                        ['account' => 'production_wastage_expense', 'debit' => $wip, 'credit' => 0],
-                        ['account' => 'work_in_progress', 'debit' => 0, 'credit' => $wip],
+                    'lines' => $wip > 0 ? [
+                        ['account' => 'production_wastage_expense', 'debit' => $amount, 'credit' => 0],
+                        ['account' => 'work_in_progress', 'debit' => 0, 'credit' => $amount],
+                    ] : [
+                        ['account' => 'work_in_progress', 'debit' => $amount, 'credit' => 0],
+                        ['account' => 'production_wastage_expense', 'debit' => 0, 'credit' => $amount],
                     ],
                 ]);
             }
@@ -429,40 +452,6 @@ class ProductionOrderController extends Controller implements HasMiddleware
 
             return ['employee' => $employee, 'quantity' => (float) $row['quantity'], 'rate' => (float) $rate];
         }, array_values($rows));
-    }
-
-    /**
-     * Validate picker rows against stock at $site and capture each one's
-     * current average cost. $field is the request key, for error messages.
-     */
-    protected function resolveMaterials(array $rows, Site $site, string $field): array
-    {
-        $materials = [];
-
-        foreach ($rows as $i => $row) {
-            [$product, $variant] = $this->resolveItem($row['item']);
-
-            if (! $product || ! $product->isRawMaterial()) {
-                throw ValidationException::withMessages(["{$field}.{$i}.item" => 'Pick a raw material.']);
-            }
-
-            $balance = StockMovement::balanceFor($product->id, $variant?->id, $site->id);
-
-            if ((float) $row['quantity'] > $balance) {
-                throw ValidationException::withMessages([
-                    "{$field}.{$i}.quantity" => "{$this->itemLabel($product, $variant)}: only {$balance} in stock at {$site->name}.",
-                ]);
-            }
-
-            $materials[] = [
-                'product' => $product,
-                'variant' => $variant,
-                'quantity' => (float) $row['quantity'],
-                'unit_cost' => $this->averageCost($product, $variant),
-            ];
-        }
-
-        return $materials;
     }
 
     /**
@@ -539,13 +528,19 @@ class ProductionOrderController extends Controller implements HasMiddleware
     {
         // Totals already include this entry, so add it back to get the
         // pieces in WIP before it.
-        $inProcess = $order->piecesInProcess() + $quantity;
-        $wip = $order->wipValue();
+        if ($order->cutting_id) {
+            // Cutting lots: the size's hand-written costing per piece.
+            $unitCost = (float) $order->costPerPiece();
+            $value = round($quantity * $unitCost, 2);
+        } else {
+            $inProcess = $order->piecesInProcess() + $quantity;
+            $wip = $order->wipValue();
 
-        $unitCost = $inProcess > 0 ? round($wip / $inProcess, 4) : 0;
-        // Last pieces out take whatever is left, so rounding never strands
-        // a few paisa in WIP.
-        $value = $quantity >= $inProcess ? $wip : round($quantity * $unitCost, 2);
+            $unitCost = $inProcess > 0 ? round($wip / $inProcess, 4) : 0;
+            // Last pieces out take whatever is left, so rounding never strands
+            // a few paisa in WIP.
+            $value = $quantity >= $inProcess ? $wip : round($quantity * $unitCost, 2);
+        }
 
         $entry->update(['unit_cost' => $unitCost]);
 

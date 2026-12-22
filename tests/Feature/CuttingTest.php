@@ -1,0 +1,227 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Attribute;
+use App\Models\Category;
+use App\Models\Cutting;
+use App\Models\LedgerAccount;
+use App\Models\Product;
+use App\Models\ProductionOrder;
+use App\Models\Site;
+use App\Models\StockMovement;
+use App\Models\Unit;
+use App\Models\User;
+use Database\Seeders\LedgerAccountSeeder;
+use Database\Seeders\RolePermissionSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class CuttingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $admin;
+
+    private Site $factory;
+
+    private Product $cotton;
+
+    private Product $rib;
+
+    private Product $frock;
+
+    private Attribute $size;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        Storage::fake('public');
+
+        $this->seed(RolePermissionSeeder::class);
+        $this->seed(LedgerAccountSeeder::class);
+
+        $this->admin = User::factory()->create();
+        $this->admin->assignRole('Admin');
+        $this->actingAs($this->admin);
+
+        $this->factory = Site::create(['name' => 'Factory', 'code' => 'FAC-01', 'type' => 'Factory', 'status' => true]);
+        $category = Category::create(['name' => 'Garments']);
+        $gaj = Unit::create(['name' => 'Gaj (Yard)', 'short_name' => 'Gaj']);
+        $pcs = Unit::create(['name' => 'Piece', 'short_name' => 'Pcs']);
+
+        $this->cotton = Product::create([
+            'name' => 'Cotton Fabric', 'type' => 'raw_material', 'sku' => 'FAB-1', 'category_id' => $category->id,
+            'stock_unit_id' => $gaj->id, 'estimated_cost' => 0, 'selling_price' => 0, 'status' => true,
+        ]);
+        $this->rib = Product::create([
+            'name' => 'Rib Fabric', 'type' => 'raw_material', 'sku' => 'FAB-2', 'category_id' => $category->id,
+            'stock_unit_id' => $gaj->id, 'estimated_cost' => 0, 'selling_price' => 0, 'status' => true,
+        ]);
+
+        $this->size = Attribute::create(['name' => 'Size']);
+        $small = $this->size->values()->create(['value' => '14-16', 'sort_order' => 0]);
+        $this->size->values()->create(['value' => '16-18-20', 'sort_order' => 1]);
+
+        $this->frock = Product::create([
+            'name' => 'Baby Frock', 'type' => 'finished_good', 'sku' => 'FRK', 'category_id' => $category->id,
+            'stock_unit_id' => $pcs->id, 'estimated_cost' => 0, 'selling_price' => 650, 'status' => true, 'has_variants' => true,
+        ]);
+        $variant = $this->frock->variants()->create(['sku' => 'FRK-14-16', 'selling_price' => 650, 'status' => true]);
+        $variant->attributeValues()->attach($small->id, ['attribute_id' => $this->size->id]);
+
+        foreach ([[$this->cotton, 300, 100], [$this->rib, 40, 50]] as [$fabric, $qty, $cost]) {
+            StockMovement::create([
+                'product_id' => $fabric->id, 'site_id' => $this->factory->id, 'type' => 'initial_stock',
+                'quantity' => $qty, 'unit_cost' => $cost, 'moved_at' => '2026-12-01', 'created_by' => $this->admin->id,
+            ]);
+        }
+    }
+
+    private function cut(array $overrides = [])
+    {
+        return $this->post(route('cuttings.store'), $overrides + [
+            'site_id' => $this->factory->id,
+            'product_id' => $this->frock->id,
+            'cutting_date' => '2026-12-22',
+            'sizes' => [
+                ['variant_id' => $this->frock->variants()->first()->id, 'pcs' => 120],
+                ['size_value_id' => $this->size->values()->where('value', '16-18-20')->value('id'), 'pcs' => 80],
+            ],
+            'fabrics' => [
+                ['item' => "product-{$this->cotton->id}", 'quantity' => 50, 'image' => UploadedFile::fake()->image('cotton.jpg')],
+                ['item' => "product-{$this->rib->id}", 'quantity' => 10],
+            ],
+        ]);
+    }
+
+    private function lot(string $size): ProductionOrder
+    {
+        return ProductionOrder::whereHas('productVariant.attributeValues', fn ($q) => $q->where('value', $size))->firstOrFail();
+    }
+
+    private function balance(string $code): float
+    {
+        return LedgerAccount::where('code', $code)->firstOrFail()->lines()
+            ->selectRaw('COALESCE(SUM(debit) - SUM(credit), 0) as bal')->value('bal');
+    }
+
+    public function test_a_cutting_makes_one_lot_per_size_and_issues_the_fabric(): void
+    {
+        $this->cut()->assertRedirect()->assertSessionHasNoErrors();
+
+        $cutting = Cutting::with('fabrics', 'productionOrders')->sole();
+        $this->assertSame('CUT-000001', $cutting->cutting_no);
+        $this->assertCount(2, $cutting->productionOrders);
+        $this->assertNotNull($cutting->fabrics->firstWhere('product_id', $this->cotton->id)->image_path);
+        Storage::disk('public')->assertExists($cutting->fabrics->first()->image_path);
+
+        // The missing size was added to the item.
+        $this->assertCount(2, $this->frock->variants()->get());
+        $this->assertSame('CUT-000001-16-18-20', $this->lot('16-18-20')->production_no);
+        $this->assertEquals(120, $this->lot('14-16')->stageTotals()['cutting']);
+        $this->assertEquals(80, $this->lot('16-18-20')->stageTotals()['cutting']);
+
+        // Fabric left the stock once, and is shared 120:80 between the sizes.
+        $this->assertEquals(250, StockMovement::balanceFor($this->cotton->id, null, $this->factory->id));
+        $this->assertEquals(30, StockMovement::balanceFor($this->rib->id, null, $this->factory->id));
+        $this->assertEquals(30, (float) $this->lot('14-16')->materials()->where('product_id', $this->cotton->id)->sum('quantity'));
+        $this->assertEquals(20, (float) $this->lot('16-18-20')->materials()->where('product_id', $this->cotton->id)->sum('quantity'));
+        $this->assertEquals(5500, $this->balance('work_in_progress'));
+    }
+
+    public function test_a_cutting_needs_pieces_and_enough_fabric(): void
+    {
+        $this->cut(['sizes' => [['variant_id' => $this->frock->variants()->first()->id, 'pcs' => 0]]])
+            ->assertSessionHasErrors('sizes');
+        $this->cut(['fabrics' => [['item' => "product-{$this->cotton->id}", 'quantity' => 301]]])
+            ->assertSessionHasErrors('fabrics.0.quantity');
+
+        $this->assertSame(0, Cutting::count());
+        $this->assertEquals(300, StockMovement::balanceFor($this->cotton->id, null, $this->factory->id));
+    }
+
+    public function test_a_size_is_stocked_at_its_costing_which_then_locks(): void
+    {
+        $this->cut();
+        $lot = $this->lot('14-16');
+        foreach (['sewing', 'finishing'] as $stage) {
+            $this->post(route('production-orders.stages.store', $lot), ['stage' => $stage, 'quantity' => 100, 'entry_date' => '2026-12-23']);
+        }
+
+        // No costing yet → can't go to Blister / Poly.
+        $this->post(route('production-orders.stages.store', $lot), ['stage' => 'packing', 'quantity' => 100, 'entry_date' => '2026-12-23'])
+            ->assertSessionHasErrors('quantity');
+
+        $this->put(route('production-orders.costing.update', $lot), ['lines' => [
+            ['name' => 'Fabric', 'amount' => 210],
+            ['name' => 'Lace', 'amount' => 20],
+            ['name' => 'Belt', 'amount' => 15],
+        ]])->assertRedirect(route('cuttings.show', $lot->cutting_id));
+        $this->assertEquals(245, $lot->fresh()->costPerPiece());
+
+        $this->post(route('production-orders.stages.store', $lot), ['stage' => 'packing', 'quantity' => 100, 'entry_date' => '2026-12-24'])
+            ->assertSessionHasNoErrors();
+
+        $stocked = StockMovement::where('type', 'production')->sole();
+        $this->assertEquals(100, $stocked->quantity);
+        $this->assertEquals(245, $stocked->unit_cost);
+        $this->assertTrue($lot->fresh()->costingLocked());
+
+        $this->put(route('production-orders.costing.update', $lot), ['lines' => [['name' => 'Fabric', 'amount' => 1]]]);
+        $this->assertEquals(245, $lot->fresh()->costPerPiece());
+    }
+
+    public function test_completing_a_lot_clears_its_wip_even_when_costing_is_above_material(): void
+    {
+        $this->cut();
+        $lot = $this->lot('14-16');
+        $this->put(route('production-orders.costing.update', $lot), ['lines' => [['name' => 'Fabric', 'amount' => 100]]]);
+        foreach (['sewing', 'finishing', 'packing'] as $stage) {
+            $this->post(route('production-orders.stages.store', $lot), ['stage' => $stage, 'quantity' => 120, 'entry_date' => '2026-12-23']);
+        }
+
+        // Material on the lot: 30 Gaj × 100 + 6 Gaj × 50 = 3,300; stocked 120 × 100 = 12,000.
+        $this->assertEquals(-8700, $lot->wipBalance());
+        $this->post(route('production-orders.complete', $lot))->assertSessionHasNoErrors();
+        $this->assertEquals(0, $lot->fresh()->wipBalance());
+    }
+
+    public function test_fabric_and_design_photos_can_be_changed_later(): void
+    {
+        $this->cut();
+        $cutting = Cutting::sole();
+        $rib = $cutting->fabrics()->where('product_id', $this->rib->id)->sole();
+
+        $this->post(route('cuttings.fabrics.image', [$cutting, $rib]), ['image' => UploadedFile::fake()->image('rib.jpg')])
+            ->assertSessionHasNoErrors();
+        $this->assertNotNull($rib->fresh()->image_path);
+
+        $this->post(route('cuttings.fabrics.image', [$cutting, $rib]), ['remove' => 1]);
+        $this->assertNull($rib->fresh()->image_path);
+
+        $lot = $this->lot('14-16');
+        $this->post(route('production-orders.design-image', $lot), ['image' => UploadedFile::fake()->image('design.jpg')])
+            ->assertSessionHasNoErrors();
+        Storage::disk('public')->assertExists($lot->fresh()->design_image_path);
+    }
+
+    public function test_cutting_screens_render_and_the_floor_does_not_see_costing(): void
+    {
+        $this->cut();
+        $cutting = Cutting::sole();
+
+        $this->get(route('cuttings.create', ['site_id' => $this->factory->id]))->assertOk()->assertSee('Cotton Fabric');
+        $this->get(route('cuttings.show', $cutting))->assertOk()->assertSee('CUT-000001')->assertSee('16-18-20')->assertSee('No costing yet');
+        $this->get(route('production-orders.costing.edit', $this->lot('14-16')))->assertOk()->assertSee('False Fabric');
+
+        $supervisor = User::factory()->create();
+        $supervisor->assignRole('Production Supervisor');
+        $this->actingAs($supervisor);
+        $this->get(route('cuttings.show', $cutting))->assertOk()->assertDontSee('No costing yet');
+        $this->get(route('production-orders.costing.edit', $this->lot('14-16')))->assertForbidden();
+    }
+}

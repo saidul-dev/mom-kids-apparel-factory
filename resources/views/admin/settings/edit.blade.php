@@ -134,6 +134,14 @@
             </div>
         </div>
 
+        <div class="mt-5 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+            <h3 class="font-bold text-brand-900">{{ __('Production Costing Items') }}</h3>
+            <p class="mb-3 text-xs text-slate-400">{{ __('Names offered in the size costing dropdown, one per line. "Other" is always there for anything else.') }}</p>
+            <textarea id="costing_items" name="costing_items" rows="8"
+                      class="block w-full rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">{{ old('costing_items', $company->costing_items ?: implode("\n", \App\Models\ProductionCostLine::DEFAULT_ITEMS)) }}</textarea>
+            <x-input-error class="mt-2" :messages="$errors->get('costing_items')" />
+        </div>
+
         <div class="mt-5 flex items-center gap-3">
             <x-primary-button>{{ __('Save Changes') }}</x-primary-button>
         </div>

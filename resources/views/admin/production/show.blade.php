@@ -88,6 +88,34 @@
         </div>
     </div>
 
+    @if ($order->cutting)
+    <!-- Part of a cutting: design photo and this size's costing -->
+    <div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+        @if ($order->design_image_url)
+        <a href="{{ $order->design_image_url }}" target="_blank" class="block h-14 w-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-slate-200">
+            <img src="{{ $order->design_image_url }}" alt="" class="h-full w-full object-cover">
+        </a>
+        @endif
+        <div class="min-w-0 flex-1 text-sm">
+            <span class="text-slate-500">{{ __('Part of cutting') }}</span>
+            <a href="{{ route('cuttings.show', $order->cutting) }}" class="font-mono font-semibold text-accent-700 hover:text-accent-900">{{ $order->cutting->cutting_no }}</a>
+            @if ($seesCost)
+            <span class="block text-slate-500">
+                {{ __('Cost/pc') }}:
+                @if ($order->costPerPiece() !== null)
+                <b class="text-slate-800">{{ number_format($order->costPerPiece(), 2) }}</b>
+                @else
+                <b class="text-amber-600">{{ __('not entered — needed before Blister / Poly') }}</b>
+                @endif
+            </span>
+            @endif
+        </div>
+        @if ($seesCost)
+        <a href="{{ route('production-orders.costing.edit', $order) }}" class="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">{{ __('Costing') }}</a>
+        @endif
+    </div>
+    @endif
+
     <!-- Where the pieces are right now -->
     <div class="mb-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">

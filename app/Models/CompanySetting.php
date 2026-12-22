@@ -26,6 +26,7 @@ class CompanySetting extends Model
         'financial_year_start_month',
         'default_shift_start_time',
         'late_grace_minutes',
+        'costing_items',
     ];
 
     protected $casts = [
