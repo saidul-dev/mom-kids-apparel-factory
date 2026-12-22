@@ -80,6 +80,10 @@
                     <tr class="font-semibold"><td class="py-1.5 text-slate-700">{{ __('Gross') }}</td><td class="py-1.5 text-right text-slate-800">{{ number_format($item->gross_amount, 2) }}</td></tr>
                     <tr><td class="py-1.5 text-rose-600">{{ __('Absence Deduction') }} ({{ $item->absence_days }} {{ __('days') }})</td><td class="py-1.5 text-right text-rose-600">−{{ number_format($item->absence_deduction, 2) }}</td></tr>
                     <tr><td class="py-1.5 text-rose-600">{{ __('Advance Recovery') }}</td><td class="py-1.5 text-right text-rose-600">−{{ number_format($item->advance_recovery, 2) }}</td></tr>
+                    @php $advanceLeft = \App\Models\SalaryAdvance::outstandingFor($item->employee_id); @endphp
+                    @if ($advanceLeft > 0)
+                    <tr><td class="py-1 text-xs text-slate-400">{{ __('Advance still owed') }}</td><td class="py-1 text-right text-xs text-slate-400">{{ number_format($advanceLeft, 2) }}</td></tr>
+                    @endif
                 </tbody>
             </table>
         </div>

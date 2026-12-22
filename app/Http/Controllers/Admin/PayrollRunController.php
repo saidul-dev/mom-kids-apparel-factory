@@ -7,11 +7,13 @@ use App\Models\CompanySetting;
 use App\Models\LedgerAccount;
 use App\Models\PayrollRun;
 use App\Models\PayrollRunItem;
+use App\Models\SalaryAdvance;
 use App\Models\Site;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class PayrollRunController extends Controller implements HasMiddleware
@@ -89,8 +91,14 @@ class PayrollRunController extends Controller implements HasMiddleware
     {
         $payrollRun->load(['items.employee', 'items.paidFromAccount', 'site']);
 
+        // Advance still owed per employee, shown next to the cut on a draft.
+        $advanceOwed = $payrollRun->status === 'draft'
+            ? $payrollRun->items->mapWithKeys(fn ($i) => [$i->employee_id => SalaryAdvance::outstandingFor($i->employee_id)])
+            : collect();
+
         return view('admin.payroll-runs.show', [
             'payrollRun' => $payrollRun,
+            'advanceOwed' => $advanceOwed,
             'cashAccounts' => LedgerAccount::where('group', 'cash_bank')->where('status', true)->orderBy('name')->get(),
         ]);
     }
@@ -108,6 +116,20 @@ class PayrollRunController extends Controller implements HasMiddleware
         ]);
 
         $item->fill($validated);
+
+        // The cut can't go past what is owed, nor past the salary itself.
+        $owed = SalaryAdvance::outstandingFor($item->employee_id);
+        if ((float) $item->advance_recovery - $owed > 0.004) {
+            throw ValidationException::withMessages([
+                'advance_recovery' => "{$item->employee->name} owes only ".number_format($owed, 2).' in advance.',
+            ]);
+        }
+        if ((float) $item->advance_recovery - $item->earnedAmount() > 0.004) {
+            throw ValidationException::withMessages([
+                'advance_recovery' => 'Advance recovery can\'t be more than the salary after absence ('.number_format($item->earnedAmount(), 2).').',
+            ]);
+        }
+
         $item->recomputeNet();
         $item->save();
 

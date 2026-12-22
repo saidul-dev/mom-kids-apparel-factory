@@ -14,8 +14,8 @@ class AttributeSeeder extends Seeder
      */
     public function run(): void
     {
+        // Garments vary by size only — no Color attribute.
         $attributes = [
-            'Color' => ['White', 'Pink', 'Sky Blue', 'Yellow', 'Peach', 'Navy', 'Black', 'Red'],
             'Size' => GarmentSizeSeeder::SIZES,
         ];
 

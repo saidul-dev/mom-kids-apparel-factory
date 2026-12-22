@@ -16,6 +16,9 @@ class LedgerAccountSeeder extends Seeder
             ['code' => 'cash_in_hand', 'name' => 'Cash in Hand', 'group' => 'cash_bank', 'nature' => 'debit', 'is_cash' => true],
             ['code' => 'accounts_receivable', 'name' => 'Accounts Receivable', 'group' => 'party', 'nature' => 'debit'],
             ['code' => 'accounts_payable', 'name' => 'Accounts Payable', 'group' => 'party', 'nature' => 'credit'],
+            // Salary paid ahead to employees, recovered from later payroll
+            // runs — see SalaryAdvanceController and PayrollRun::approveAndPost().
+            ['code' => 'employee_advance', 'name' => 'Employee Advance', 'group' => 'party', 'nature' => 'debit'],
             ['code' => 'inventory', 'name' => 'Inventory', 'group' => 'inventory', 'nature' => 'debit'],
             // Value of raw material issued to production lots that haven't
             // reached Finishing yet — see ProductionOrderController.

@@ -1,11 +1,15 @@
 @php
     $editing = isset($product);
     $hasCostHistory = $hasCostHistory ?? false;
+    // The menu (Garments / Fabric & Accessories) already says what is being
+    // added, so the type picker only shows when it doesn't.
+    $formType = old('type', $product->type ?? request('type'));
+    $pickType = ! array_key_exists((string) $formType, \App\Models\Product::TYPES);
 @endphp
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4"
      x-data="productForm({
-        type: @js(old('type', $product->type ?? request('type', 'finished_good'))),
+        type: @js($pickType ? 'finished_good' : $formType),
         preview: @js($product->image_url ?? null),
         removeImage: false,
         hasVariants: {{ old('has_variants', $product->has_variants ?? false) ? 'true' : 'false' }},
@@ -15,7 +19,11 @@
      })">
 
     <!-- Type -->
-    <div class="lg:col-span-3 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+    @if (! $pickType)
+    <input type="hidden" name="type" value="{{ $formType }}">
+    @endif
+    <div class="lg:col-span-3 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 {{ $formType === 'finished_good' ? 'hidden' : '' }}">
+        @if ($pickType)
         <h3 class="font-bold text-brand-900">{{ __('Item Type') }}</h3>
         <p class="mb-4 text-xs text-slate-400">{{ __('Fabric and accessories go into production; garments are what you make and sell.') }}</p>
 
@@ -40,9 +48,10 @@
             @endforeach
         </div>
         <x-input-error class="mt-2" :messages="$errors->get('type')" />
+        @endif
 
         {{-- Raw material only: Fabric is what a Cutting picks from. --}}
-        <div x-show="type === 'raw_material'" x-cloak class="mt-5 border-t border-slate-100 pt-4"
+        <div x-show="type === 'raw_material'" x-cloak class="{{ $pickType ? 'mt-5 border-t border-slate-100 pt-4' : '' }}"
              x-data="{ kind: @js(old('material_kind', $product->material_kind ?? request('kind', 'fabric'))) }">
             <p class="text-sm font-semibold text-slate-700">{{ __('What kind of material?') }}</p>
             <p class="mb-3 text-xs text-slate-400">{{ __('Only Fabric shows up when entering a Cutting.') }}</p>

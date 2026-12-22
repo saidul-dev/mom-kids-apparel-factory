@@ -70,6 +70,12 @@ class ProductMaterialKindTest extends TestCase
         $this->get(route('products.index', ['type' => 'raw_material', 'kind' => 'accessory']))
             ->assertOk()->assertSee('Lace')->assertDontSee('Net Fabric');
 
-        $this->get(route('products.create', ['type' => 'raw_material']))->assertOk()->assertSee('What kind of material?');
+        // The menu already says the type, so the picker is left out.
+        $this->get(route('products.create', ['type' => 'raw_material']))->assertOk()
+            ->assertSee('What kind of material?')->assertDontSee('Item Type')
+            ->assertSee('<input type="hidden" name="type" value="raw_material">', false);
+        $this->get(route('products.create', ['type' => 'finished_good']))->assertOk()
+            ->assertDontSee('Item Type')->assertSee('<input type="hidden" name="type" value="finished_good">', false);
+        $this->get(route('products.create'))->assertOk()->assertSee('Item Type');
     }
 }

@@ -117,6 +117,13 @@ class PayrollRun extends Model
             $perDayRate = $daysInMonth > 0 && $structure->mode !== 'piece_rate' ? $gross / $daysInMonth : 0;
             $absenceDeduction = round($perDayRate * $absenceDays, 2);
 
+            // Salary advance installments due this month, never more than
+            // the salary itself — HR can still change it on the draft.
+            $advanceRecovery = min(
+                SalaryAdvance::dueFor($employee->id, $this->month, $this->year),
+                max(round($gross - $absenceDeduction, 2), 0)
+            );
+
             $this->items()->create([
                 'employee_id' => $employee->id,
                 'mode' => $structure->mode,
@@ -129,8 +136,8 @@ class PayrollRun extends Model
                 'gross_amount' => $gross,
                 'absence_days' => $absenceDays,
                 'absence_deduction' => $absenceDeduction,
-                'advance_recovery' => 0,
-                'net_amount' => round($gross - $absenceDeduction, 2),
+                'advance_recovery' => $advanceRecovery,
+                'net_amount' => round($gross - $absenceDeduction - $advanceRecovery, 2),
             ]);
         }
 
@@ -142,6 +149,28 @@ class PayrollRun extends Model
     /**
      * The employee's production piece work in this run's month.
      */
+    protected function recoverAdvances(PayrollRunItem $item, float $amount): void
+    {
+        $advances = SalaryAdvance::openFor($item->employee_id);
+        $owed = round($advances->sum(fn (SalaryAdvance $a) => $a->balance()), 2);
+
+        if ($amount - $owed > 0.004) {
+            throw new RuntimeException(sprintf(
+                '"%s": advance recovery %s is more than the %s advance still owed.',
+                $item->employee->name, number_format($amount, 2), number_format($owed, 2)
+            ));
+        }
+
+        foreach ($advances as $advance) {
+            if ($amount <= 0) {
+                break;
+            }
+            $cut = min($advance->balance(), $amount);
+            $advance->recoveries()->create(['payroll_run_item_id' => $item->id, 'amount' => $cut]);
+            $amount = round($amount - $cut, 2);
+        }
+    }
+
     public function pieceWorkFor(Employee $employee)
     {
         return ProductionPieceWork::where('employee_id', $employee->id)
@@ -150,9 +179,10 @@ class PayrollRun extends Model
     }
 
     /**
-     * Dr Salary Expense / Cr [employee's payment account] per item — the
-     * same two-line, no-party pattern ExpenseController::store() already
-     * uses via LedgerService::post(). Approval and posting happen
+     * Per item: Dr Salary Expense (salary earned after absence) / Cr
+     * Employee Advance (the advance cut) / Cr [payment account] (cash paid).
+     * The advance cut is taken from the employee's advances oldest first,
+     * one SalaryAdvanceRecovery each. Approval and posting happen
      * atomically; there is no separate "posted" state.
      */
     public function approveAndPost(User $actor): void
@@ -162,11 +192,29 @@ class PayrollRun extends Model
         }
 
         $salaryExpense = LedgerAccount::where('code', 'salary_expense')->firstOrFail();
+        $employeeAdvance = LedgerAccount::where('code', 'employee_advance')->firstOrFail();
 
-        DB::transaction(function () use ($actor, $salaryExpense) {
+        DB::transaction(function () use ($actor, $salaryExpense, $employeeAdvance) {
             foreach ($this->items as $item) {
-                if (! $item->paid_from_account_id) {
+                $recovery = round((float) $item->advance_recovery, 2);
+                $net = round((float) $item->net_amount, 2);
+
+                if ($net > 0 && ! $item->paid_from_account_id) {
                     throw new RuntimeException("Set a payment account for \"{$item->employee->name}\" before approving.");
+                }
+
+                if ($recovery > 0) {
+                    $this->recoverAdvances($item, $recovery);
+                }
+
+                $lines = array_values(array_filter([
+                    ['account' => $salaryExpense, 'debit' => round($net + $recovery, 2)],
+                    $recovery > 0 ? ['account' => $employeeAdvance, 'credit' => $recovery] : null,
+                    $net > 0 ? ['account' => $item->paidFromAccount, 'credit' => $net] : null,
+                ]));
+
+                if (count($lines) < 2) {
+                    continue; // Nothing earned this month — nothing to post.
                 }
 
                 $transaction = LedgerService::post([
@@ -176,10 +224,7 @@ class PayrollRun extends Model
                     'narration' => "Salary for {$item->employee->name} — {$this->monthLabel()}",
                     'reference' => $item,
                     'created_by' => $actor->id,
-                    'lines' => [
-                        ['account' => $salaryExpense, 'debit' => $item->net_amount],
-                        ['account' => $item->paidFromAccount, 'credit' => $item->net_amount],
-                    ],
+                    'lines' => $lines,
                 ]);
 
                 $item->update(['ledger_transaction_id' => $transaction->id]);

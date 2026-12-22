@@ -34,6 +34,7 @@ class LedgerAccount extends Model
         'rent_expense' => 'Rent Expense',
         'utility_expense' => 'Utility Expense',
         'salary_expense' => 'Salary Expense',
+        'employee_advance' => 'Employee Advance',
         'office_expense' => 'Office Expense',
         'other_expense' => 'Other Expense',
         'interest_income' => 'Interest Income',

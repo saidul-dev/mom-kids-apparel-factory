@@ -29,6 +29,7 @@ use App\Http\Controllers\Admin\PieceWorkController;
 use App\Http\Controllers\Admin\CuttingController;
 use App\Http\Controllers\Admin\ProductionOrderController;
 use App\Http\Controllers\Admin\PayrollRunController;
+use App\Http\Controllers\Admin\SalaryAdvanceController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ProfitLossController;
 use App\Http\Controllers\Admin\ProjectController;
@@ -183,6 +184,7 @@ Route::prefix('admin')->group(function () {
         Route::patch('/payroll-runs/{payrollRun}/approve', [PayrollRunController::class, 'approve'])->name('payroll-runs.approve');
         Route::patch('/payroll-runs/{payrollRun}/items/{item}', [PayrollRunController::class, 'updateItem'])->name('payroll-runs.items.update');
         Route::get('/payroll-runs/items/{item}/payslip', [PayrollRunController::class, 'payslip'])->name('payroll-runs.items.payslip');
+        Route::resource('salary-advances', SalaryAdvanceController::class)->only(['index', 'create', 'store', 'show']);
 
         // Project & Task Management — Project > Milestone > Task, with
         // Tasks also allowed to exist standalone (no project/milestone).

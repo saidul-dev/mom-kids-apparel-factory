@@ -270,7 +270,7 @@
 
                     @canany(['hrm.view', 'employees.view'])
                     <x-sidebar-dropdown :title="__('HRM')"
-                        :active="request()->routeIs('employees.*', 'departments.*', 'designations.*', 'attendance.*', 'leave-types.*', 'leave-requests.*', 'piece-rates.*', 'piece-works.*', 'payroll-runs.*')">
+                        :active="request()->routeIs('employees.*', 'departments.*', 'designations.*', 'attendance.*', 'leave-types.*', 'leave-requests.*', 'piece-rates.*', 'piece-works.*', 'payroll-runs.*', 'salary-advances.*')">
                         <x-slot name="icon">
                             <svg class="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.8"
                                 stroke="currentColor">
@@ -319,6 +319,9 @@
                         </x-sidebar-sublink>
                         <x-sidebar-sublink :href="route('payroll-runs.index')" :active="request()->routeIs('payroll-runs.*')">
                             {{ __('Payroll Runs') }}
+                        </x-sidebar-sublink>
+                        <x-sidebar-sublink :href="route('salary-advances.index')" :active="request()->routeIs('salary-advances.*')">
+                            {{ __('Salary Advances') }}
                         </x-sidebar-sublink>
                         @endcanany
                     </x-sidebar-dropdown>

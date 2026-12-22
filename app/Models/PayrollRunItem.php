@@ -63,6 +63,20 @@ class PayrollRunItem extends Model
         return $this->belongsTo(LedgerTransaction::class);
     }
 
+    public function advanceRecoveries(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SalaryAdvanceRecovery::class);
+    }
+
+    /**
+     * Salary earned after absence — what is charged to Salary Expense; the
+     * advance recovery and the cash paid out are split from it.
+     */
+    public function earnedAmount(): float
+    {
+        return round((float) $this->gross_amount - (float) $this->absence_deduction, 2);
+    }
+
     public function recomputeNet(): void
     {
         $this->net_amount = round(

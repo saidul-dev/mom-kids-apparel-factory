@@ -28,6 +28,12 @@
         </div>
     </x-slot>
 
+    @if ($errors->any())
+    <div class="mb-4 rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700 ring-1 ring-rose-200">
+        @foreach ($errors->all() as $message)<p>{{ $message }}</p>@endforeach
+    </div>
+    @endif
+
     <div class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 overflow-hidden">
         <div class="overflow-x-auto">
         <table class="w-full min-w-[1100px] text-sm">
@@ -70,6 +76,11 @@
                     <td class="px-4 py-3 text-right">
                         <input form="item-form-{{ $item->id }}" type="number" step="0.01" min="0" name="advance_recovery" value="{{ $item->advance_recovery }}"
                                class="w-28 ml-auto rounded-lg border-slate-300 text-sm text-right focus:border-accent-500 focus:ring-accent-500">
+                        @if (($advanceOwed[$item->employee_id] ?? 0) > 0)
+                        <a href="{{ route('salary-advances.index', ['employee_id' => $item->employee_id]) }}" class="mt-1 block text-[11px] text-slate-400 hover:text-accent-700">
+                            {{ __('Owes') }} {{ number_format($advanceOwed[$item->employee_id], 2) }}
+                        </a>
+                        @endif
                     </td>
                     <td class="px-4 py-3 text-right font-semibold text-slate-800">{{ number_format($item->net_amount, 2) }}</td>
                     <td class="px-4 py-3">
