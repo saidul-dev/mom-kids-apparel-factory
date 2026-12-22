@@ -15,7 +15,7 @@ class GarmentSizeSeeder extends Seeder
      * The factory's size run, smallest first. Every finished garment is
      * made in all of them.
      */
-    public const SIZES = ['1-2', '3-4', '5-6', '14-16', '18-20', '22-24-26', '28-30-32', '34-36-38', '40-42', '44-46'];
+    public const SIZES = ['1-2', '3-4', '5-6', '14-16', '16-18-20', '18-20', '22-24-26', '28-30-32', '34-36-38', '40-42', '44-46'];
 
     /**
      * Tables that keep a variant's history — a variant used in any of them

@@ -16,6 +16,7 @@ use App\Models\Unit;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -62,21 +63,21 @@ class ProductController extends Controller implements HasMiddleware
     {
         $validated = $this->validated($request);
         $variants = $validated['has_variants'] ? $this->validateVariants($request, null) : [];
+        $stock = $this->validatedStock($request);
 
         if ($request->hasFile('image')) {
             $validated['image_path'] = $request->file('image')->store('products', 'public');
         }
 
-        $product = DB::transaction(function () use ($validated, $variants) {
+        $product = DB::transaction(function () use ($validated, $variants, $stock) {
             $validated['sku'] = filled($validated['sku'] ?? null) ? $validated['sku'] : Product::nextSku($validated['name']);
             $product = Product::create(collect($validated)->except(['image', 'gallery_images', 'remove_gallery_ids'])->all());
             if (blank($product->barcode)) {
                 $product->update(['barcode' => Product::internalBarcode('20', $product->id)]);
             }
-            if ($product->has_variants) {
-                $this->syncVariants($product, $variants);
-            }
+            $rowVariants = $product->has_variants ? $this->syncVariants($product, $variants) : [];
             $this->syncGalleryImages($product, $validated);
+            $this->applyStock($product, $stock, $variants, $rowVariants);
 
             return $product;
         });
@@ -91,6 +92,7 @@ class ProductController extends Controller implements HasMiddleware
         return view('admin.products.edit', array_merge([
             'product' => $product,
             'hasCostHistory' => $product->stockMovements()->exists(),
+            'stockBalances' => $this->stockBalances($product),
         ], $this->formOptions()));
     }
 
@@ -98,6 +100,7 @@ class ProductController extends Controller implements HasMiddleware
     {
         $validated = $this->validated($request, $product);
         $variants = $validated['has_variants'] ? $this->validateVariants($request, $product) : [];
+        $stock = $this->validatedStock($request);
 
         // SKU isn't editable on the form — keep the existing one.
         if (blank($validated['sku'] ?? null)) {
@@ -129,11 +132,12 @@ class ProductController extends Controller implements HasMiddleware
             $validated['image_path'] = $request->file('image')->store('products', 'public');
         }
 
-        DB::transaction(function () use ($product, $validated, $variants) {
+        DB::transaction(function () use ($product, $validated, $variants, $stock) {
             $product->update(collect($validated)->except(['image', 'remove_image', 'gallery_images', 'remove_gallery_ids'])->all());
 
+            $rowVariants = [];
             if ($product->has_variants) {
-                $this->syncVariants($product, $variants);
+                $rowVariants = $this->syncVariants($product, $variants);
             } else {
                 // Feature turned off — drop any existing variants and their links.
                 $product->variants()->each(function (ProductVariant $variant) {
@@ -143,6 +147,7 @@ class ProductController extends Controller implements HasMiddleware
             }
 
             $this->syncGalleryImages($product, $validated);
+            $this->applyStock($product, $stock, $variants, $rowVariants);
         });
 
         return redirect()->route('products.index')->with('success', "Product \"{$product->name}\" updated.");
@@ -298,7 +303,118 @@ class ProductController extends Controller implements HasMiddleware
             'brands' => Brand::orderBy('name')->get(),
             'units' => Unit::orderBy('name')->get(),
             'attributes' => Attribute::with('values')->orderBy('name')->get(),
+            'stockSites' => Site::where('status', true)->orderBy('name')->get(),
+            'stockSiteId' => $this->dutySiteId(request(), 'stock_site_id'),
         ];
+    }
+
+    /**
+     * Stock quantity typed on the product form: the Site it's counted at,
+     * the product's own quantity (simple products) and, per variant row,
+     * the quantity plus the balance the form was showing when it loaded.
+     */
+    protected function validatedStock(Request $request): array
+    {
+        return $request->validate([
+            'stock_site_id' => ['nullable', 'required_with:stock_quantity', 'integer', Rule::exists('sites', 'id')->where('status', true)],
+            'stock_quantity' => ['nullable', 'numeric', 'min:0'],
+            'stock_original' => ['nullable', 'numeric'],
+            'variants.*.stock_quantity' => ['nullable', 'numeric', 'min:0'],
+            'variants.*.stock_original' => ['nullable', 'numeric'],
+        ]);
+    }
+
+    /**
+     * On-hand quantity of a product and each of its variants at every Site:
+     * [siteId => ['product' => qty, 'variants' => [variantId => qty]]].
+     */
+    protected function stockBalances(Product $product): array
+    {
+        $rows = StockMovement::where('product_id', $product->id)
+            ->selectRaw("site_id, product_variant_id, SUM(CASE WHEN direction = 'in' THEN quantity ELSE -quantity END) as balance")
+            ->groupBy('site_id', 'product_variant_id')
+            ->get();
+
+        $balances = [];
+        foreach ($rows as $row) {
+            $qty = round((float) $row->balance, 4);
+            if ($row->product_variant_id) {
+                $balances[$row->site_id]['variants'][$row->product_variant_id] = $qty;
+            } else {
+                $balances[$row->site_id]['product'] = $qty;
+            }
+        }
+
+        return $balances;
+    }
+
+    /**
+     * Brings stock at the chosen Site to the quantities typed on the form.
+     * The stock ledger is never edited: the first stock an item gets at a
+     * Site is posted as initial_stock, and any later change as an
+     * adjustment_in/adjustment_out for the difference (reason: recount).
+     * A row whose quantity still matches what the form showed is left
+     * alone, so sales made while the form was open aren't undone.
+     *
+     * $rowVariants maps each validated variant row index to its saved variant.
+     */
+    protected function applyStock(Product $product, array $stock, array $variantRows, array $rowVariants): void
+    {
+        $siteId = $stock['stock_site_id'] ?? null;
+        if (! $siteId) {
+            return;
+        }
+
+        $entries = [];
+        if ($product->has_variants) {
+            foreach ($variantRows as $i => $row) {
+                $input = $stock['variants'][$i] ?? [];
+                if (isset($rowVariants[$i])) {
+                    $entries[] = [$rowVariants[$i], $input['stock_quantity'] ?? null, $input['stock_original'] ?? null];
+                }
+            }
+        } else {
+            $entries[] = [null, $stock['stock_quantity'] ?? null, $stock['stock_original'] ?? null];
+        }
+
+        foreach ($entries as [$variant, $quantity, $original]) {
+            if ($quantity === null || $quantity === '') {
+                continue;
+            }
+            $quantity = (float) $quantity;
+            if ($original !== null && $original !== '' && abs($quantity - (float) $original) < 0.00005) {
+                continue;
+            }
+
+            $current = StockMovement::balanceFor($product->id, $variant?->id, $siteId);
+            $difference = round($quantity - $current, 4);
+            if (abs($difference) < 0.00005) {
+                continue;
+            }
+
+            $hasHistory = StockMovement::where('site_id', $siteId)
+                ->where('product_id', $product->id)
+                ->where('product_variant_id', $variant?->id)
+                ->exists();
+
+            $type = $difference < 0 ? 'adjustment_out' : ($hasHistory ? 'adjustment_in' : 'initial_stock');
+            $cost = (float) ($variant?->estimated_cost ?: $product->estimated_cost);
+
+            StockMovement::create([
+                'product_id' => $product->id,
+                'product_variant_id' => $variant?->id,
+                'site_id' => $siteId,
+                'type' => $type,
+                'reason' => $type === 'initial_stock' ? null : 'physical_count',
+                'quantity' => abs($difference),
+                // Stock added here is valued at the current cost, so it never
+                // moves the item's average cost; deductions carry no cost.
+                'unit_cost' => $difference > 0 ? $cost : null,
+                'note' => $type === 'initial_stock' ? null : 'Stock set from the product form',
+                'moved_at' => now()->toDateString(),
+                'created_by' => Auth::id(),
+            ]);
+        }
     }
 
     protected function validated(Request $request, ?Product $product = null): array
@@ -416,12 +532,14 @@ class ProductController extends Controller implements HasMiddleware
     /**
      * Create/update/delete variants for a product and re-sync their
      * attribute-value pivot rows. $variants is the validated variant array.
+     * Returns the saved variant for each row, keyed by the row's index.
      */
-    protected function syncVariants(Product $product, array $variants): void
+    protected function syncVariants(Product $product, array $variants): array
     {
         $keepIds = [];
+        $rowVariants = [];
 
-        foreach ($variants as $row) {
+        foreach ($variants as $index => $row) {
             $attributes = [
                 'sku' => filled($row['sku'] ?? null) ? $row['sku'] : null,
                 'barcode' => $row['barcode'] ?? null,
@@ -451,6 +569,7 @@ class ProductController extends Controller implements HasMiddleware
             }
 
             $keepIds[] = $variant->id;
+            $rowVariants[$index] = $variant;
 
             // Rebuild the attribute-value links: values is [attribute_id => attribute_value_id].
             $variant->attributeValues()->detach();
@@ -472,6 +591,8 @@ class ProductController extends Controller implements HasMiddleware
             $variant->attributeValues()->detach();
             $variant->delete();
         });
+
+        return $rowVariants;
     }
 
     /**

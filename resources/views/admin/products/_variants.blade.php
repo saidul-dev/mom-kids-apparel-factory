@@ -39,6 +39,7 @@
                         <th class="py-2 pr-3">{{ __('Barcode') }}</th>
                         <th class="py-2 pr-3">{{ __('Selling Price') }}</th>
                         <th class="py-2 pr-3">{{ __('Cost') }}</th>
+                        <th class="py-2 pr-3">{{ ($product ?? null) ? __('Stock') : __('Qty') }}</th>
                         <th class="py-2 pr-3">{{ __('Active') }}</th>
                     </tr>
                 </thead>
@@ -68,6 +69,12 @@
                                        :class="variant.has_cost_history ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''"
                                        :title="variant.has_cost_history ? '{{ __('Auto-calculated from stock movement history — correct it via Stock Adjustment.') }}' : ''"
                                        class="block w-24 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
+                            </td>
+                            <td class="py-2 pr-3">
+                                <input type="hidden" :name="'variants[' + i + '][stock_original]'" :value="variant.stock_original">
+                                <input type="number" step="any" min="0" inputmode="decimal" placeholder="0"
+                                       :name="'variants[' + i + '][stock_quantity]'" x-model="variant.stock_quantity"
+                                       class="block w-20 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
                             </td>
                             <td class="py-2 pr-3">
                                 <input type="hidden" :name="'variants[' + i + '][status]'" :value="variant.status ? '1' : '0'">

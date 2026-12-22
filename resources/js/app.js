@@ -1,4 +1,5 @@
 import './bootstrap';
+import './image-compress';
 
 import Alpine from 'alpinejs';
 import collapse from '@alpinejs/collapse';
@@ -66,6 +67,36 @@ Alpine.data('productForm', (initial) => ({
     // Existing variants (edit mode) injected from the server, if any
     variants: window.__existingVariants || [],
 
+    init() {
+        // A re-shown form (validation error) keeps what was typed; otherwise
+        // the quantity starts at the item's balance at the chosen Site.
+        if (this.stockQty === null || this.stockQty === undefined) {
+            this.stockQty = this.balanceOf(null);
+        }
+        this.fillVariantStock();
+        this.$watch('stockSiteId', () => {
+            this.stockQty = this.balanceOf(null);
+            this.fillVariantStock();
+        });
+    },
+
+    // On-hand quantity at the selected Site, as a string for the inputs —
+    // '' for an item that has never been stocked there (and on create).
+    balanceOf(variantId) {
+        const site = (this.stockBalances || {})[this.stockSiteId];
+        if (!site) return '';
+        const qty = variantId ? site.variants?.[variantId] : site.product;
+        return qty === undefined || qty === null ? '' : String(qty);
+    },
+
+    fillVariantStock() {
+        this.variants.forEach((v) => {
+            if (!v.id) return;
+            v.stock_quantity = this.balanceOf(v.id);
+            v.stock_original = v.stock_quantity;
+        });
+    },
+
     toggleValue(attrId, valueId, label, checked) {
         this.selected[attrId] = this.selected[attrId] || {};
         if (checked) {
@@ -112,6 +143,8 @@ Alpine.data('productForm', (initial) => ({
                 barcode: '',
                 selling_price: this.$root.querySelector('#selling_price')?.value || '',
                 estimated_cost: '',
+                stock_quantity: '',
+                stock_original: '',
                 status: true,
             };
         });

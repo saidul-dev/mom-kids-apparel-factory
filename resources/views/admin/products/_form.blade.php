@@ -9,6 +9,9 @@
         preview: @js($product->image_url ?? null),
         removeImage: false,
         hasVariants: {{ old('has_variants', $product->has_variants ?? false) ? 'true' : 'false' }},
+        stockBalances: @js((object) ($stockBalances ?? [])),
+        stockSiteId: @js((string) old('stock_site_id', $stockSiteId ?? $stockSites->first()?->id)),
+        stockQty: @js(old('stock_quantity')),
      })">
 
     <!-- Type -->
@@ -43,7 +46,7 @@
     <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
         <div class="mb-4">
             <h3 class="font-bold text-brand-900">{{ __('Image') }}</h3>
-            <p class="text-xs text-slate-400">{{ __('Optional · PNG or JPG, up to 2MB') }}</p>
+            <p class="text-xs text-slate-400">{{ __('Optional · phone photos are shrunk automatically') }}</p>
         </div>
 
         <div class="flex flex-col items-center gap-4">
@@ -58,7 +61,7 @@
 
             <label class="cursor-pointer rounded-lg bg-brand-800/5 px-4 py-2 text-xs font-semibold text-brand-800 hover:bg-brand-800/10">
                 {{ __('Choose Image') }}
-                <input type="file" name="image" accept="image/*" class="hidden"
+                <input type="file" name="image" accept="image/*" data-compress="100" class="hidden"
                        @change="removeImage = false; const f = $event.target.files[0]; if (f) preview = URL.createObjectURL(f)">
             </label>
 
@@ -171,7 +174,7 @@
          })">
         <div class="mb-4">
             <h3 class="font-bold text-brand-900">{{ __('More Photos') }}</h3>
-            <p class="text-xs text-slate-400">{{ __('Front, back, details, on-model… add as many as you like. The Image above stays the main photo. PNG or JPG, up to 2MB each.') }}</p>
+            <p class="text-xs text-slate-400">{{ __('Front, back, details, on-model… add as many as you like. The Image above stays the main photo. Phone photos are shrunk automatically before upload.') }}</p>
         </div>
 
         <div class="flex flex-wrap gap-3">
@@ -204,7 +207,7 @@
                     <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
                     {{ __('Add Photos') }}
                 </span>
-                <input type="file" name="gallery_images[]" x-ref="galleryInput" accept="image/*" multiple class="hidden" @change="addFiles($event.target.files)">
+                <input type="file" name="gallery_images[]" x-ref="galleryInput" accept="image/*" data-compress="100" multiple class="hidden" @change="addFiles($event.target.files)">
             </label>
         </div>
         <x-input-error class="mt-3" :messages="$errors->get('gallery_images')" />
@@ -244,6 +247,39 @@
                               :value="old('reorder_level', $product->reorder_level ?? '0')" required />
                 <x-input-error class="mt-2" :messages="$errors->get('reorder_level')" />
             </div>
+        </div>
+
+        <!-- Stock quantity: opening stock on create, recount on edit -->
+        <div class="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-slate-100 pt-5">
+            <div class="{{ $stockSites->count() > 1 ? '' : 'hidden' }}">
+                <x-input-label for="stock_site_id" :value="__('Stock At')" />
+                <select id="stock_site_id" name="stock_site_id" x-model="stockSiteId"
+                        class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
+                    @foreach ($stockSites as $site)
+                        <option value="{{ $site->id }}">{{ $site->name }}</option>
+                    @endforeach
+                </select>
+                <x-input-error class="mt-2" :messages="$errors->get('stock_site_id')" />
+            </div>
+
+            <div x-show="!hasVariants">
+                <x-input-label for="stock_quantity" :value="$editing ? __('Stock In Hand') : __('Opening Quantity')" />
+                <input type="hidden" name="stock_original" :value="balanceOf(null)">
+                <x-text-input id="stock_quantity" name="stock_quantity" type="number" step="any" min="0" inputmode="decimal"
+                              x-model="stockQty" placeholder="0" class="mt-1 block w-full" />
+                <x-input-error class="mt-2" :messages="$errors->get('stock_quantity')" />
+            </div>
+
+            <p class="text-xs text-slate-400 sm:col-span-2 self-end" x-show="!hasVariants">
+                @if ($editing)
+                    {{ __('Change it to correct the count — the difference is saved as a stock adjustment.') }}
+                @else
+                    {{ __('How many you have right now. You can change it later from Edit.') }}
+                @endif
+            </p>
+            <p class="text-xs text-slate-400 sm:col-span-2 self-end" x-show="hasVariants" x-cloak>
+                {{ __('Enter the quantity of each size in the Qty column below.') }}
+            </p>
         </div>
     </div>
 
@@ -293,6 +329,8 @@
         'selling_price' => $v->selling_price,
         'estimated_cost' => $v->estimated_cost,
         'has_cost_history' => $v->stockMovements()->exists(),
+        'stock_quantity' => '',
+        'stock_original' => '',
         'status' => (bool) $v->status,
     ]);
 @endphp
