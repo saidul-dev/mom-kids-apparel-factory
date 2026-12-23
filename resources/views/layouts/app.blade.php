@@ -101,6 +101,9 @@
                             :active="$onProducts && $productType === 'raw_material'">
                             {{ __('Fabric & Accessories') }}
                         </x-sidebar-sublink>
+                        <x-sidebar-sublink :href="route('lots.index')" :active="request()->routeIs('lots.*')">
+                            {{ __('Lots') }}
+                        </x-sidebar-sublink>
                         <x-sidebar-sublink :href="route('purchases.index')" :active="request()->routeIs('purchases.*')">
                             {{ __('Purchases') }}
                         </x-sidebar-sublink>

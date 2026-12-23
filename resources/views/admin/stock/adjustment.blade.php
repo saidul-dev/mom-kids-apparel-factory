@@ -22,7 +22,7 @@
                 <x-input-label for="item" :value="__('Product / Variant')" />
                 <div class="mt-1">
                     <x-searchable-select name="item" :options="$items" :selected="$selectedItem ?: null"
-                                          placeholder="{{ __('Search a product or variant…') }}" :auto-submit="true" />
+                                          placeholder="{{ __('Search lot no or item…') }}" :auto-submit="true" />
                 </div>
             </div>
             @endif
@@ -86,6 +86,12 @@
                                    class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500" required>
                             <x-input-error class="mt-2" :messages="$errors->get('quantity')" />
                         </div>
+                        @if ($lot)
+                        <div x-show="direction === 'in'" x-cloak>
+                            <x-input-label :value="__('Unit Cost')" />
+                            <p class="mt-2 text-sm text-slate-600">{{ number_format((float) $lot->unit_cost, 2) }} <span class="text-xs text-slate-400">· {{ __('lot cost') }}</span></p>
+                        </div>
+                        @else
                         <div x-show="direction === 'in'" x-cloak>
                             <x-input-label for="unit_cost">{{ __('Unit Cost') }} <span class="text-rose-500">*</span></x-input-label>
                             <input id="unit_cost" type="number" step="0.0001" min="0" name="unit_cost"
@@ -94,6 +100,7 @@
                                    class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500" placeholder="0.00">
                             <x-input-error class="mt-2" :messages="$errors->get('unit_cost')" />
                         </div>
+                        @endif
                     </div>
 
                     @if ($product->track_batch || $product->track_expiry || $product->track_serial)
@@ -162,7 +169,7 @@
                     <span class="block font-semibold text-slate-800">
                         {{ $product->name }}{{ $variant ? ' — '.$variant->label : '' }}
                     </span>
-                    <span class="block text-xs text-slate-400">{{ $variant->sku ?? $product->sku }} · {{ $product->stockUnit?->short_name ?? __('unit') }}</span>
+                    <span class="block text-xs text-slate-400">{{ $lot?->lot_no ?? ($variant->sku ?? $product->sku) }} · {{ $product->stockUnit?->short_name ?? __('unit') }}</span>
                 </div>
 
                 <div class="space-y-3">

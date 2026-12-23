@@ -22,7 +22,7 @@
         </div>
     </x-slot>
 
-    <div class="mx-auto max-w-2xl" x-data="costingForm(@js(['names' => $itemNames, 'pcs' => $pcs, 'lines' => $lines]))">
+    <div class="mx-auto max-w-2xl" x-data="costingForm(@js(['names' => $itemNames, 'pcs' => $pcs, 'lines' => $lines, 'price' => old('price', $order->lot?->price !== null ? (float) $order->lot->price : '')]))">
         @if ($locked)
         <div class="mb-4 flex items-start gap-3 rounded-xl bg-amber-50 p-4 text-sm text-amber-800 ring-1 ring-amber-200">
             <svg class="mt-0.5 h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg>
@@ -45,6 +45,21 @@
                 <b class="text-xl">{{ number_format($order->costPerPiece() ?? 0, 2) }}</b>
             </div>
         </div>
+
+        @if ($order->lot)
+        <form method="POST" action="{{ route('lots.update', $order->lot) }}" class="mt-4 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-200">
+            @csrf
+            @method('PATCH')
+            <label for="price" class="block text-sm font-semibold text-emerald-900">{{ __('Wholesale price / pc') }}</label>
+            <div class="mt-1 flex items-center gap-3">
+                <input id="price" name="price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00"
+                       value="{{ old('price', $order->lot->price !== null ? (float) $order->lot->price : '') }}"
+                       class="w-36 rounded-lg border-emerald-300 py-2.5 text-right text-base font-semibold focus:border-emerald-500 focus:ring-emerald-500">
+                <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">{{ __('Save Price') }}</button>
+            </div>
+            <x-input-error class="mt-1" :messages="$errors->get('price')" />
+        </form>
+        @endif
         @else
         <form method="POST" action="{{ route('production-orders.costing.update', $order) }}">
             @csrf
@@ -106,6 +121,18 @@
                     </div>
                 </div>
                 <p class="mt-2 text-xs text-slate-400">{{ __('You can change this until the first pieces of this size go to Blister / Poly.') }}</p>
+
+                <div class="mt-4 rounded-xl bg-emerald-50 p-3 ring-1 ring-emerald-200">
+                    <label for="price" class="block text-sm font-semibold text-emerald-900">{{ __('Wholesale price / pc') }}</label>
+                    <div class="mt-1 flex items-center gap-3">
+                        <input id="price" name="price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0.00" x-model="price"
+                               class="w-36 rounded-lg border-emerald-300 py-2.5 text-right text-base font-semibold focus:border-emerald-500 focus:ring-emerald-500">
+                        <span class="text-sm" x-show="price !== '' && price !== null" :class="margin >= 0 ? 'text-emerald-700' : 'text-rose-600'"
+                              x-text="'{{ __('Margin') }}: ' + money(margin) + ' / pc'"></span>
+                    </div>
+                    <p class="mt-1 text-xs text-emerald-800/70">{{ __('Filled in when this lot is scanned on a sales order. Can be changed later, even after the cost is locked.') }}</p>
+                    <x-input-error class="mt-1" :messages="$errors->get('price')" />
+                </div>
             </div>
 
             <div class="h-20 lg:hidden"></div>

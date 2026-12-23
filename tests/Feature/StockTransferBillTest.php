@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Category;
+use App\Models\Lot;
 use App\Models\Product;
 use App\Models\Site;
 use App\Models\StockMovement;
@@ -34,8 +35,11 @@ class StockTransferBillTest extends TestCase
             'stock_unit_id' => Unit::create(['name' => 'Piece', 'short_name' => 'Pcs'])->id,
             'estimated_cost' => 130, 'selling_price' => 650, 'status' => true,
         ]);
+        $lot = Lot::create([
+            'lot_no' => 'FRK-1-01-STD', 'base_no' => 'FRK-1-01', 'product_id' => $frock->id, 'source' => 'opening', 'unit_cost' => 130,
+        ]);
         StockMovement::create([
-            'product_id' => $frock->id, 'site_id' => $factory->id, 'type' => 'initial_stock',
+            'product_id' => $frock->id, 'lot_id' => $lot->id, 'site_id' => $factory->id, 'type' => 'initial_stock',
             'quantity' => 500, 'unit_cost' => 130, 'moved_at' => '2026-11-01', 'created_by' => $admin->id,
         ]);
 
@@ -43,7 +47,7 @@ class StockTransferBillTest extends TestCase
             'from_site_id' => $factory->id,
             'to_site_id' => $outlet->id,
             'dispatched_at' => '2026-11-06',
-            'items' => [['item' => "product-{$frock->id}", 'quantity' => 200]],
+            'items' => [['item' => "lot-{$lot->id}", 'quantity' => 200]],
         ])->assertSessionHasNoErrors();
 
         $transfer = StockTransfer::firstOrFail();
@@ -58,6 +62,7 @@ class StockTransferBillTest extends TestCase
             ->assertSee('Gazipur')
             ->assertSee('Wholesale Outlet')
             ->assertSee('Girls Frock')
+            ->assertSee('FRK-1-01-STD')
             ->assertSee('130.00')
             ->assertSee('26,000.00')
             ->assertSee('Store Keeper');

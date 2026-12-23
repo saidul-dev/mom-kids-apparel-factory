@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\ResolvesStockItems;
 use App\Http\Controllers\Controller;
 use App\Models\CompanySetting;
 use App\Models\Product;
@@ -19,6 +20,8 @@ use Illuminate\Validation\ValidationException;
 
 class StockTransferController extends Controller implements HasMiddleware
 {
+    use ResolvesStockItems;
+
     public static function middleware(): array
     {
         return [
@@ -63,7 +66,7 @@ class StockTransferController extends Controller implements HasMiddleware
         $fromSite = Site::find($this->dutySiteId($request, 'from_site_id'));
         $toSite = $request->filled('to_site_id') ? Site::findOrFail($request->integer('to_site_id')) : null;
 
-        $itemOptions = $fromSite ? $this->itemOptions($fromSite->id) : collect();
+        $itemOptions = $fromSite ? $this->movableOptions($fromSite->id, true) : collect();
 
         return view('admin.stock.transfers.create', compact('sites', 'fromSite', 'toSite', 'itemOptions'));
     }
@@ -85,13 +88,16 @@ class StockTransferController extends Controller implements HasMiddleware
 
         $rows = [];
         foreach ($validated['items'] as $i => $row) {
-            [$product, $variant] = $this->resolveItem($row['item']);
+            [$product, $variant, $lot] = $this->resolveItem($row['item']);
 
             if (! $product) {
                 throw ValidationException::withMessages(["items.{$i}.item" => 'Pick a valid product or variant.']);
             }
+            if (! $lot && $product->type === 'finished_good') {
+                throw ValidationException::withMessages(["items.{$i}.item" => 'Garments move by lot — pick the lot.']);
+            }
 
-            $balance = $this->currentBalance($validated['from_site_id'], $product->id, $variant?->id);
+            $balance = $this->onHand((int) $validated['from_site_id'], $product, $variant, $lot);
 
             if ((float) $row['quantity'] > $balance) {
                 throw ValidationException::withMessages([
@@ -102,8 +108,9 @@ class StockTransferController extends Controller implements HasMiddleware
             $rows[] = [
                 'product' => $product,
                 'variant' => $variant,
+                'lot' => $lot,
                 'quantity' => $row['quantity'],
-                'unit_cost' => (float) ($variant->estimated_cost ?? $product->estimated_cost),
+                'unit_cost' => $this->unitCostOf($product, $variant, $lot),
                 'batch_no' => $row['batch_no'] ?? null,
                 'expiry_date' => $row['expiry_date'] ?? null,
                 'serial_no' => $row['serial_no'] ?? null,
@@ -126,6 +133,7 @@ class StockTransferController extends Controller implements HasMiddleware
                 $transfer->items()->create([
                     'product_id' => $row['product']->id,
                     'product_variant_id' => $row['variant']?->id,
+                    'lot_id' => $row['lot']?->id,
                     'quantity' => $row['quantity'],
                     'unit_cost' => $row['unit_cost'],
                     'batch_no' => $row['batch_no'],
@@ -136,6 +144,7 @@ class StockTransferController extends Controller implements HasMiddleware
                 StockMovement::create([
                     'product_id' => $row['product']->id,
                     'product_variant_id' => $row['variant']?->id,
+                    'lot_id' => $row['lot']?->id,
                     'site_id' => $validated['from_site_id'],
                     'type' => 'transfer_out',
                     'quantity' => $row['quantity'],
@@ -175,7 +184,7 @@ class StockTransferController extends Controller implements HasMiddleware
     {
         $transfer->load([
             'fromSite', 'toSite', 'dispatchedBy', 'receivedBy',
-            'items.product.stockUnit', 'items.productVariant.attributeValues',
+            'items.product.stockUnit', 'items.productVariant.attributeValues', 'items.lot',
         ]);
         $company = CompanySetting::current();
 
@@ -198,6 +207,7 @@ class StockTransferController extends Controller implements HasMiddleware
                 StockMovement::create([
                     'product_id' => $item->product_id,
                     'product_variant_id' => $item->product_variant_id,
+                    'lot_id' => $item->lot_id,
                     'site_id' => $transfer->to_site_id,
                     'type' => 'transfer_in',
                     'quantity' => $item->quantity,
@@ -239,6 +249,7 @@ class StockTransferController extends Controller implements HasMiddleware
                 StockMovement::create([
                     'product_id' => $item->product_id,
                     'product_variant_id' => $item->product_variant_id,
+                    'lot_id' => $item->lot_id,
                     'site_id' => $transfer->from_site_id,
                     'type' => 'transfer_in',
                     'quantity' => $item->quantity,
@@ -260,103 +271,6 @@ class StockTransferController extends Controller implements HasMiddleware
         return back()->with('success', "Transfer {$transfer->transfer_no} cancelled — stock reversed at {$transfer->fromSite->name}.");
     }
 
-    /**
-     * Every active simple product / variant that currently has balance > 0
-     * at $siteId, as options for the cart-builder's item picker.
-     */
-    protected function itemOptions(int $siteId): Collection
-    {
-        $products = Product::with('stockUnit')
-            ->where('status', true)->where('has_variants', false)->orderBy('name')->get();
 
-        $variants = ProductVariant::with(['product.stockUnit', 'attributeValues'])
-            ->where('status', true)
-            ->whereHas('product', fn ($q) => $q->where('status', true)->where('has_variants', true))
-            ->get();
 
-        $simpleBalances = StockMovement::where('site_id', $siteId)
-            ->whereIn('product_id', $products->pluck('id'))
-            ->whereNull('product_variant_id')
-            ->selectRaw("product_id, SUM(CASE WHEN direction = 'in' THEN quantity ELSE -quantity END) as balance")
-            ->groupBy('product_id')
-            ->pluck('balance', 'product_id');
-
-        $variantBalances = StockMovement::where('site_id', $siteId)
-            ->whereIn('product_variant_id', $variants->pluck('id'))
-            ->selectRaw("product_variant_id, SUM(CASE WHEN direction = 'in' THEN quantity ELSE -quantity END) as balance")
-            ->groupBy('product_variant_id')
-            ->pluck('balance', 'product_variant_id');
-
-        $options = collect();
-
-        foreach ($products as $p) {
-            $balance = (float) ($simpleBalances[$p->id] ?? 0);
-            if ($balance <= 0) {
-                continue;
-            }
-            $options->push([
-                'id' => "product-{$p->id}",
-                'name' => "{$p->name} ({$p->sku})",
-                'unit' => $p->stockUnit?->short_name,
-                'balance' => $balance,
-                'trackBatch' => (bool) $p->track_batch,
-                'trackExpiry' => (bool) $p->track_expiry,
-                'trackSerial' => (bool) $p->track_serial,
-            ]);
-        }
-
-        foreach ($variants as $v) {
-            $balance = (float) ($variantBalances[$v->id] ?? 0);
-            if ($balance <= 0) {
-                continue;
-            }
-            $options->push([
-                'id' => "variant-{$v->id}",
-                'name' => "{$v->product->name} — {$v->label} ({$v->sku})",
-                'unit' => $v->product->stockUnit?->short_name,
-                'balance' => $balance,
-                'trackBatch' => (bool) $v->product->track_batch,
-                'trackExpiry' => (bool) $v->product->track_expiry,
-                'trackSerial' => (bool) $v->product->track_serial,
-            ]);
-        }
-
-        return $options->sortBy('name')->values();
-    }
-
-    /**
-     * Split the "product-{id}"/"variant-{id}" picker value back into its
-     * parent Product (and ProductVariant, when it's a variant row).
-     */
-    protected function resolveItem(?string $item): array
-    {
-        if (! $item || ! str_contains($item, '-')) {
-            return [null, null];
-        }
-
-        [$kind, $id] = explode('-', $item, 2);
-
-        if ($kind === 'product') {
-            $product = Product::where('status', true)->where('has_variants', false)->find($id);
-
-            return [$product, null];
-        }
-
-        if ($kind === 'variant') {
-            $variant = ProductVariant::with('product')->where('status', true)->find($id);
-
-            return [$variant?->product, $variant];
-        }
-
-        return [null, null];
-    }
-
-    protected function currentBalance(int $siteId, int $productId, ?int $variantId): float
-    {
-        $query = StockMovement::where('site_id', $siteId)->where('product_id', $productId);
-        $variantId ? $query->where('product_variant_id', $variantId) : $query->whereNull('product_variant_id');
-
-        return (float) $query->selectRaw("SUM(CASE WHEN direction = 'in' THEN quantity ELSE -quantity END) as balance")
-            ->value('balance') ?? 0;
-    }
 }

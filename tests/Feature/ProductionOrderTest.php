@@ -98,7 +98,8 @@ class ProductionOrderTest extends TestCase
         $this->createProduction()->assertRedirect()->assertSessionHasNoErrors();
 
         $order = ProductionOrder::firstOrFail();
-        $this->assertSame('PRD-000001', $order->production_no);
+        $this->assertSame('FRK-1-01-STD', $order->production_no);
+        $this->assertSame($order->id, \App\Models\Lot::where('lot_no', 'FRK-1-01-STD')->value('production_order_id'));
         $this->assertEquals(['cutting' => 500, 'sewing' => 0, 'finishing' => 0, 'packing' => 0], $order->stageTotals());
 
         // 5 of the 20 rolls used; 15 left.
@@ -259,7 +260,7 @@ class ProductionOrderTest extends TestCase
         $this->get(route('cuttings.create'))->assertOk();
         $this->get(route('cuttings.create', ['site_id' => $this->factory->id]))->assertOk()->assertSee('Silk Fabric');
         $this->get(route('production-orders.show', $order))->assertOk()
-            ->assertSee('PRD-000001')
+            ->assertSee('FRK-1-01-STD')
             ->assertSee('Material Used')
             ->assertSee('waiting for sewing')
             ->assertSee('Blister / Poly');

@@ -5,6 +5,7 @@
         'raw_material' => [__('Fabric & Accessories'), __('Raw materials — fabric for cutting, and thread, button, lace, poly…'), $kind === 'accessory' ? __('Add Accessory') : __('Add Fabric / Accessory')],
         default => [__('All Items'), __('Garments and raw materials together'), __('Add Item')],
     };
+    $isGarmentList = $type === 'finished_good';
 @endphp
 <x-app-layout>
     <x-slot name="title">{{ $pageTitle }}</x-slot>
@@ -67,10 +68,18 @@
                     <th class="px-5 py-3 font-semibold">{{ __('Item') }}</th>
                     <th class="px-5 py-3 font-semibold">{{ __('SKU') }}</th>
                     <th class="px-5 py-3 font-semibold">{{ __('Category') }}</th>
+                    @if ($isGarmentList)
+                    <th class="px-5 py-3 font-semibold">{{ __('Sizes') }}</th>
+                    <th class="px-5 py-3 font-semibold text-right">{{ __('In stock') }}</th>
+                    <th class="px-5 py-3 font-semibold text-right">{{ __('Price') }}</th>
+                    @else
                     <th class="px-5 py-3 font-semibold">{{ __('Type') }}</th>
                     <th class="px-5 py-3 font-semibold">{{ __('Unit') }}</th>
                     <th class="px-5 py-3 font-semibold text-right">{{ __('Cost') }}</th>
+                    @if (! $type)
                     <th class="px-5 py-3 font-semibold text-right">{{ __('Price') }}</th>
+                    @endif
+                    @endif
                     <th class="px-5 py-3 font-semibold">{{ __('Status') }}</th>
                     <th class="px-5 py-3 font-semibold text-right">{{ __('Actions') }}</th>
                 </tr>
@@ -90,8 +99,17 @@
                             <span class="font-semibold text-slate-800">{{ $product->name }}</span>
                         </div>
                     </td>
-                    <td class="px-5 py-3 text-slate-600">{{ $product->sku }}</td>
+                    <td class="px-5 py-3 whitespace-nowrap text-slate-600">{{ $product->sku }}</td>
                     <td class="px-5 py-3 text-slate-600">{{ $product->category->name ?? '—' }}</td>
+                    @if ($isGarmentList)
+                    @php($sizes = $product->variants->where('status', true)->map->label->filter())
+                    <td class="px-5 py-3 text-slate-600" title="{{ $sizes->join(', ') }}">{{ $sizes->count() ?: '—' }}</td>
+                    <td class="px-5 py-3 whitespace-nowrap text-right text-slate-700">{{ number_format((float) ($garmentStock[$product->id] ?? 0)) }} {{ __('pcs') }}</td>
+                    <td class="px-5 py-3 text-right font-semibold text-slate-800">
+                        @php($price = $product->displayPrice())
+                        {{ $price !== null ? number_format($price, 2) : '—' }}
+                    </td>
+                    @else
                     <td class="px-5 py-3">
                         @if ($product->isFabric())
                         <span class="inline-flex rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700 ring-1 ring-violet-200">{{ __('Fabric') }}</span>
@@ -102,8 +120,14 @@
                         @endif
                     </td>
                     <td class="px-5 py-3 text-slate-600">{{ $product->stockUnit->short_name ?? '—' }}</td>
-                    <td class="px-5 py-3 text-right text-slate-600">{{ number_format($product->estimated_cost, 2) }}</td>
-                    <td class="px-5 py-3 text-right font-semibold text-slate-800">{{ $product->isRawMaterial() ? '—' : number_format($product->selling_price, 2) }}</td>
+                    <td class="px-5 py-3 text-right text-slate-600">{{ $product->isRawMaterial() ? number_format($product->estimated_cost, 2) : '—' }}</td>
+                    @if (! $type)
+                    <td class="px-5 py-3 text-right font-semibold text-slate-800">
+                        @php($price = $product->isRawMaterial() ? null : $product->displayPrice())
+                        {{ $price !== null ? number_format($price, 2) : '—' }}
+                    </td>
+                    @endif
+                    @endif
                     <td class="px-5 py-3">
                         @can('inventory.edit')
                         <form method="POST" action="{{ route('products.toggle-status', $product) }}">
@@ -150,7 +174,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="9" class="px-5 py-10 text-center text-slate-400">
+                    <td colspan="{{ $type ? 8 : 9 }}" class="px-5 py-10 text-center text-slate-400">
                         @if (request('q'))
                             {{ __('Nothing matches ":query".', ['query' => request('q')]) }}
                         @else

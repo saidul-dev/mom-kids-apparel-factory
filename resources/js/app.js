@@ -21,10 +21,10 @@ Alpine.store('sidebar', {
     },
 });
 
-Alpine.data('barcodeForm', (products, companyName) => ({
+Alpine.data('barcodeForm', (products, companyName, selected = null) => ({
     products,
     companyName,
-    productId: '',
+    productId: selected ? String(selected) : '',
     format: 'roll',
     quantity: 1,
     submitted: false,
@@ -53,6 +53,7 @@ Alpine.data('barcodeForm', (products, companyName) => ({
         }
         JsBarcode(el, this.product.value, {
             format: 'CODE128',
+            // The lot no is printed in large type under the bars instead.
             displayValue: false,
             height: 40,
             margin: 4,
@@ -233,6 +234,7 @@ Alpine.data('cuttingForm', (initial) => ({
 Alpine.data('costingForm', (initial) => ({
     names: initial.names || [],
     pcs: Number(initial.pcs) || 0,
+    price: initial.price ?? '',
     lines: [],
     nextKey: 1,
 
@@ -256,6 +258,10 @@ Alpine.data('costingForm', (initial) => ({
 
     get perPiece() {
         return this.lines.reduce((sum, l) => sum + (Number(l.amount) || 0), 0);
+    },
+
+    get margin() {
+        return (Number(this.price) || 0) - this.perPiece;
     },
 
     money(v) {
@@ -381,6 +387,37 @@ Alpine.data('saleCart', (initial) => ({
     query: '',
     open: false,
     discount: initial.discount ?? '',
+    lookupUrl: initial.lookupUrl || null,
+    scanCode: '',
+    scanError: '',
+
+    // A barcode scanner types the lot no and presses Enter. The same lot
+    // again → one more piece on its line.
+    async scan() {
+        const code = this.scanCode.trim();
+        if (!code || !this.lookupUrl) return;
+        this.scanError = '';
+
+        let opt = this.itemOptions.find((o) => (o.lot_no || '').toUpperCase() === code.toUpperCase());
+        if (!opt) {
+            const res = await fetch(this.lookupUrl + '&lot_no=' + encodeURIComponent(code), { headers: { Accept: 'application/json' } });
+            if (!res.ok) {
+                this.scanError = (await res.json().catch(() => ({}))).message || 'Lot not found.';
+                return;
+            }
+            opt = await res.json();
+            this.itemOptions.push(opt);
+        }
+
+        const line = this.items.find((i) => i.id === opt.id);
+        if (line) {
+            line.quantity = (Number(line.quantity) || 0) + 1;
+        } else {
+            this.addItem(opt);
+            this.items[this.items.length - 1].quantity = 1;
+        }
+        this.scanCode = '';
+    },
 
     get filtered() {
         const chosen = new Set(this.items.map((i) => i.id));
@@ -403,8 +440,9 @@ Alpine.data('saleCart', (initial) => ({
             id: opt.id,
             name: opt.name,
             unit: opt.unit,
+            cost: opt.cost,
             quantity: '',
-            unit_price: opt.price || '',
+            unit_price: opt.price ?? '',
         });
         this.query = '';
         this.open = false;

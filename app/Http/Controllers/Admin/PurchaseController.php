@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\ResolvesStockItems;
 use App\Http\Controllers\Controller;
+use App\Models\Lot;
 use App\Models\Party;
 use App\Models\Purchase;
 use App\Models\Site;
@@ -127,6 +128,21 @@ class PurchaseController extends Controller implements HasMiddleware
             $purchase->update(['purchase_no' => 'PUR-'.str_pad($purchase->id, 6, '0', STR_PAD_LEFT)]);
 
             foreach ($rows as $row) {
+                // A bought garment is a lot of its own, numbered like a
+                // production of that item; its price is set on the lot later.
+                $lot = null;
+                if ($row['product']->type === 'finished_good') {
+                    $baseNo = Lot::nextBaseNo($row['product']);
+                    $lot = Lot::create([
+                        'lot_no' => Lot::numberFor($baseNo, $row['variant']),
+                        'base_no' => $baseNo,
+                        'product_id' => $row['product']->id,
+                        'product_variant_id' => $row['variant']?->id,
+                        'source' => 'purchase',
+                        'unit_cost' => round($row['unit_cost'] * $costFactor, 4),
+                    ]);
+                }
+
                 $purchase->items()->create([
                     'product_id' => $row['product']->id,
                     'product_variant_id' => $row['variant']?->id,
@@ -138,6 +154,7 @@ class PurchaseController extends Controller implements HasMiddleware
                 StockMovement::create([
                     'product_id' => $row['product']->id,
                     'product_variant_id' => $row['variant']?->id,
+                    'lot_id' => $lot?->id,
                     'site_id' => $validated['site_id'],
                     'type' => 'purchase',
                     'quantity' => $row['quantity'],

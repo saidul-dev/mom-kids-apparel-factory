@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Attribute;
 use App\Models\Category;
+use App\Models\Lot;
 use App\Models\Product;
 use App\Models\Site;
 use App\Models\StockMovement;
@@ -66,25 +67,63 @@ class OpeningQuantityTest extends TestCase
         ]);
     }
 
-    public function test_garment_opening_quantity_is_entered_size_by_size_with_a_lot_no(): void
+    public function test_garment_opening_quantity_makes_a_lot_per_size_with_cost_and_price(): void
     {
         $this->garment([
-            ['variant_id' => $this->variant('1-2')->id, 'quantity' => 40, 'unit_cost' => 300],
+            ['variant_id' => $this->variant('1-2')->id, 'quantity' => 40, 'unit_cost' => 300, 'price' => 450],
             ['variant_id' => $this->variant('3-4')->id, 'quantity' => '', 'unit_cost' => 300],
-        ], ['lot_no' => 'LOT-OLD-7'])->assertSessionHasNoErrors()->assertRedirect();
+        ], ['lot_no' => 'OLD-7'])->assertSessionHasNoErrors()->assertRedirect();
+
+        $lot = Lot::sole();
+        $this->assertSame('OLD-7-1-2', $lot->lot_no);
+        $this->assertSame('OLD-7', $lot->base_no);
+        $this->assertSame('opening', $lot->source);
+        $this->assertEquals(300, $lot->unit_cost);
+        $this->assertEquals(450, $lot->price);
 
         $movement = StockMovement::sole();
         $this->assertSame('initial_stock', $movement->type);
-        $this->assertSame($this->variant('1-2')->id, $movement->product_variant_id);
-        $this->assertSame('LOT-OLD-7', $movement->batch_no);
-        $this->assertEquals(40, StockMovement::balanceFor($this->frock->id, $this->variant('1-2')->id, $this->factory->id));
-
-        // A size that already has stock can be given more opening quantity later.
-        $this->garment([['variant_id' => $this->variant('1-2')->id, 'quantity' => 10, 'unit_cost' => 360]])->assertSessionHasNoErrors();
-        $this->assertEquals(50, StockMovement::balanceFor($this->frock->id, $this->variant('1-2')->id, $this->factory->id));
+        $this->assertSame($lot->id, $movement->lot_id);
+        $this->assertEquals(40, $lot->balanceAt($this->factory->id));
 
         $this->get(route('stock.initial.index', ['site_id' => $this->factory->id]))
-            ->assertOk()->assertSee('Opening Quantity')->assertSee('LOT-OLD-7');
+            ->assertOk()->assertSee('Opening Quantity')->assertSee('OLD-7-1-2');
+    }
+
+    public function test_blank_lot_no_gets_the_next_number_of_the_item(): void
+    {
+        $this->garment([['variant_id' => $this->variant('1-2')->id, 'quantity' => 5, 'unit_cost' => 300]])->assertSessionHasNoErrors();
+        $this->garment([['variant_id' => $this->variant('3-4')->id, 'quantity' => 5, 'unit_cost' => 300]])->assertSessionHasNoErrors();
+
+        $this->assertSame(['FRK-01-1-2', 'FRK-02-3-4'], Lot::orderBy('id')->pluck('lot_no')->all());
+    }
+
+    public function test_the_same_lot_no_and_size_adds_to_that_lot_at_its_cost(): void
+    {
+        $this->garment([['variant_id' => $this->variant('1-2')->id, 'quantity' => 40, 'unit_cost' => 300]], ['lot_no' => 'OLD-7']);
+        $this->garment([['variant_id' => $this->variant('1-2')->id, 'quantity' => 10, 'unit_cost' => 999]], ['lot_no' => 'OLD-7'])
+            ->assertSessionHasNoErrors();
+
+        $lot = Lot::sole();
+        $this->assertEquals(50, $lot->balanceAt($this->factory->id));
+        $this->assertEquals(300, $lot->fresh()->unit_cost);
+        $this->assertEquals([300.0, 300.0], StockMovement::pluck('unit_cost')->map(fn ($c) => (float) $c)->all());
+    }
+
+    public function test_a_lot_no_of_another_item_is_refused(): void
+    {
+        $shirt = Product::create([
+            'name' => 'Shirt', 'type' => 'finished_good', 'sku' => 'SHT', 'category_id' => $this->frock->category_id,
+            'stock_unit_id' => $this->frock->stock_unit_id, 'estimated_cost' => 0, 'selling_price' => 0, 'status' => true,
+        ]);
+        $this->garment([['variant_id' => $this->variant('1-2')->id, 'quantity' => 40, 'unit_cost' => 300]], ['lot_no' => 'OLD-7']);
+
+        $this->post(route('stock.initial.store'), [
+            'site_id' => $this->factory->id, 'moved_at' => '2026-12-01', 'kind' => 'garment', 'lot_no' => 'OLD-7',
+            'product_id' => $shirt->id, 'sizes' => [['variant_id' => null, 'quantity' => 5, 'unit_cost' => 100]],
+        ])->assertSessionHasErrors('lot_no');
+
+        $this->assertSame(1, Lot::count());
     }
 
     public function test_each_entered_size_needs_a_cost_and_at_least_one_size_is_needed(): void

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Concerns\ResolvesStockItems;
 use App\Http\Controllers\Controller;
 use App\Models\Employee;
+use App\Models\Lot;
 use App\Models\Party;
 use App\Models\PieceRate;
 use App\Models\ProductionOrder;
@@ -168,7 +169,16 @@ class ProductionOrderController extends Controller implements HasMiddleware
                 'note' => $validated['note'] ?? null,
                 'created_by' => Auth::id(),
             ]);
-            $order->update(['production_no' => 'PRD-'.str_pad($order->id, 6, '0', STR_PAD_LEFT)]);
+            $baseNo = Lot::nextBaseNo($product);
+            $lot = Lot::create([
+                'lot_no' => Lot::numberFor($baseNo, $variant),
+                'base_no' => $baseNo,
+                'product_id' => $product->id,
+                'product_variant_id' => $variant?->id,
+                'production_order_id' => $order->id,
+                'source' => 'production',
+            ]);
+            $order->update(['production_no' => $lot->lot_no]);
 
             $this->recordStage($order, 'cutting', (float) $validated['cut_quantity'], $validated['start_date'], null, $fabrics);
 
@@ -544,9 +554,12 @@ class ProductionOrderController extends Controller implements HasMiddleware
 
         $entry->update(['unit_cost' => $unitCost]);
 
+        $lot = $order->lot;
+
         StockMovement::create([
             'product_id' => $order->product_id,
             'product_variant_id' => $order->product_variant_id,
+            'lot_id' => $lot?->id,
             'site_id' => $order->site_id,
             'type' => 'production',
             'quantity' => $quantity,
@@ -559,6 +572,7 @@ class ProductionOrderController extends Controller implements HasMiddleware
             'reference_type' => ProductionOrder::class,
             'reference_id' => $order->id,
         ]);
+        $lot?->refreshCost();
 
         if ($value > 0) {
             LedgerService::post([

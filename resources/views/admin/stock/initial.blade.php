@@ -48,7 +48,7 @@
                   rows: [],
                   pick(id) {
                       this.product = this.garments.find(g => String(g.id) === String(id)) || null;
-                      this.rows = this.product ? this.product.sizes.map(s => ({ ...s, quantity: '', unit_cost: s.cost > 0 ? s.cost : '' })) : [];
+                      this.rows = this.product ? this.product.sizes.map(s => ({ ...s, quantity: '', unit_cost: s.cost > 0 ? s.cost : '', price: '' })) : [];
                   },
                   get pieces() { return this.rows.reduce((t, r) => t + (parseFloat(r.quantity) || 0), 0) },
                   get value() { return this.rows.reduce((t, r) => t + (parseFloat(r.quantity) || 0) * (parseFloat(r.unit_cost) || 0), 0) },
@@ -79,7 +79,9 @@
                         </div>
                         <div class="mt-4">
                             <x-input-label for="lot_no" :value="__('Lot / Production No (optional)')" />
-                            <x-text-input id="lot_no" name="lot_no" type="text" class="mt-1 block w-full sm:w-72" :value="old('lot_no')" placeholder="{{ __('e.g. LOT-2025-07') }}" />
+                            <x-text-input id="lot_no" name="lot_no" type="text" class="mt-1 block w-full sm:w-72" :value="old('lot_no')" placeholder="{{ __('Blank = next number of the item') }}" />
+                            <p class="mt-1 text-xs text-slate-400">{{ __('The size is added to the end, e.g. P-001-03-16. A lot no already entered for a size adds to that lot at its cost.') }}</p>
+                            <x-input-error class="mt-1" :messages="$errors->get('lot_no')" />
                         </div>
                     </div>
 
@@ -88,11 +90,11 @@
                             <h3 class="font-semibold text-slate-800">{{ __('Pieces per size') }}</h3>
                             <span class="text-xs text-slate-400">{{ __('Leave a size blank to skip it') }}</span>
                         </div>
-                        <div class="hidden grid-cols-[1fr_110px_130px_130px] gap-3 bg-slate-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:grid">
-                            <span>{{ __('Size') }}</span><span class="text-right">{{ __('In stock now') }}</span><span class="text-right">{{ __('Quantity') }}</span><span class="text-right">{{ __('Cost / pc') }}</span>
+                        <div class="hidden grid-cols-[1fr_100px_110px_120px_120px] gap-3 bg-slate-50 px-5 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:grid">
+                            <span>{{ __('Size') }}</span><span class="text-right">{{ __('In stock now') }}</span><span class="text-right">{{ __('Quantity') }}</span><span class="text-right">{{ __('Cost / pc') }}</span><span class="text-right">{{ __('Wholesale price / pc') }}</span>
                         </div>
                         <template x-for="(row, i) in rows" :key="i">
-                            <div class="grid grid-cols-2 items-center gap-3 border-t border-slate-100 px-5 py-3 sm:grid-cols-[1fr_110px_130px_130px]"
+                            <div class="grid grid-cols-2 items-center gap-3 border-t border-slate-100 px-5 py-3 sm:grid-cols-[1fr_100px_110px_120px_120px]"
                                  :class="parseFloat(row.quantity) > 0 && 'bg-accent-50/40'">
                                 <div>
                                     <span class="font-semibold text-slate-800" x-text="row.label"></span>
@@ -109,6 +111,11 @@
                                     <input type="number" step="0.01" min="0" :name="'sizes[' + i + '][unit_cost]'" x-model="row.unit_cost" placeholder="0.00"
                                            :required="parseFloat(row.quantity) > 0"
                                            class="w-full rounded-lg border-slate-300 text-right focus:border-accent-500 focus:ring-accent-500">
+                                </label>
+                                <label class="block">
+                                    <span class="mb-1 block text-[11px] text-slate-400 sm:hidden">{{ __('Wholesale price / pc') }}</span>
+                                    <input type="number" step="0.01" min="0" :name="'sizes[' + i + '][price]'" x-model="row.price" placeholder="0.00"
+                                           class="w-full rounded-lg border-emerald-300 text-right focus:border-emerald-500 focus:ring-emerald-500">
                                 </label>
                             </div>
                         </template>
@@ -251,7 +258,7 @@
                     <tr>
                         <td class="px-5 py-2 text-slate-500">{{ \Illuminate\Support\Carbon::parse($m->moved_at)->format('d M Y') }}</td>
                         <td class="px-5 py-2 font-semibold text-slate-800">{{ $m->product->name }}@if ($m->productVariant) <span class="font-normal text-slate-500">— {{ $m->productVariant->label }}</span>@endif</td>
-                        <td class="px-5 py-2 text-slate-500">{{ $m->batch_no ?: '—' }}</td>
+                        <td class="px-5 py-2 font-mono text-slate-500">{{ $m->lot?->lot_no ?? '—' }}</td>
                         <td class="px-5 py-2 text-right tabular-nums">{{ $fmt($m->quantity) }} {{ $m->product->stockUnit?->short_name }}</td>
                         <td class="px-5 py-2 text-right tabular-nums text-slate-600">{{ number_format((float) $m->unit_cost, 2) }}</td>
                     </tr>

@@ -6,6 +6,7 @@ use App\Models\Attribute;
 use App\Models\Category;
 use App\Models\Cutting;
 use App\Models\LedgerAccount;
+use App\Models\Lot;
 use App\Models\Product;
 use App\Models\ProductionOrder;
 use App\Models\Site;
@@ -114,14 +115,19 @@ class CuttingTest extends TestCase
         $this->cut()->assertRedirect()->assertSessionHasNoErrors();
 
         $cutting = Cutting::with('fabrics', 'productionOrders')->sole();
-        $this->assertSame('CUT-000001', $cutting->cutting_no);
+        $this->assertSame('FRK-01', $cutting->cutting_no);
         $this->assertCount(2, $cutting->productionOrders);
         $this->assertNotNull($cutting->fabrics->firstWhere('product_id', $this->cotton->id)->image_path);
         Storage::disk('public')->assertExists($cutting->fabrics->first()->image_path);
 
         // The missing size was added to the item.
         $this->assertCount(2, $this->frock->variants()->get());
-        $this->assertSame('CUT-000001-16-18-20', $this->lot('16-18-20')->production_no);
+        $this->assertSame('FRK-01-16-18-20', $this->lot('16-18-20')->production_no);
+        $lot = Lot::where('lot_no', 'FRK-01-16-18-20')->firstOrFail();
+        $this->assertSame('FRK-01', $lot->base_no);
+        $this->assertSame('production', $lot->source);
+        $this->assertSame($this->lot('16-18-20')->id, $lot->production_order_id);
+        $this->assertSame(2, Lot::count());
         $this->assertEquals(120, $this->lot('14-16')->stageTotals()['cutting']);
         $this->assertEquals(80, $this->lot('16-18-20')->stageTotals()['cutting']);
 
@@ -131,6 +137,15 @@ class CuttingTest extends TestCase
         $this->assertEquals(30, (float) $this->lot('14-16')->materials()->where('product_id', $this->cotton->id)->sum('quantity'));
         $this->assertEquals(20, (float) $this->lot('16-18-20')->materials()->where('product_id', $this->cotton->id)->sum('quantity'));
         $this->assertEquals(5500, $this->balance('work_in_progress'));
+    }
+
+    public function test_second_cutting_of_the_same_item_is_02(): void
+    {
+        $this->cut()->assertSessionHasNoErrors();
+        $this->cut()->assertSessionHasNoErrors();
+
+        $this->assertSame(['FRK-01', 'FRK-02'], Cutting::orderBy('id')->pluck('cutting_no')->all());
+        $this->assertTrue(Lot::where('lot_no', 'FRK-02-14-16')->exists());
     }
 
     public function test_only_fabric_is_offered_and_accepted_on_a_cutting(): void
@@ -191,10 +206,35 @@ class CuttingTest extends TestCase
         $stocked = StockMovement::where('type', 'production')->sole();
         $this->assertEquals(100, $stocked->quantity);
         $this->assertEquals(245, $stocked->unit_cost);
+        $stockLot = Lot::where('production_order_id', $lot->id)->sole();
+        $this->assertSame($stockLot->id, $stocked->lot_id);
+        $this->assertEquals(245, $stockLot->unit_cost);
+        $this->assertNull($stockLot->price);
+        $this->assertEquals(100, $stockLot->balanceAt($this->factory->id));
         $this->assertTrue($lot->fresh()->costingLocked());
 
         $this->put(route('production-orders.costing.update', $lot), ['lines' => [['name' => 'Fabric', 'amount' => 1]]]);
         $this->assertEquals(245, $lot->fresh()->costPerPiece());
+
+        // The price can still be set once the cost is locked.
+        $this->get(route('production-orders.costing.edit', $lot))->assertOk()->assertSee('Save Price');
+        $this->patch(route('lots.update', $stockLot), ['price' => 380])->assertSessionHasNoErrors();
+        $this->assertEquals(380, $stockLot->fresh()->price);
+        $this->assertEquals(245, $stockLot->fresh()->unit_cost);
+    }
+
+    public function test_costing_saves_the_wholesale_price_on_the_lot(): void
+    {
+        $this->cut();
+        $order = $this->lot('14-16');
+
+        $this->put(route('production-orders.costing.update', $order), [
+            'lines' => [['name' => 'Fabric', 'amount' => 300]],
+            'price' => 450,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals(450, Lot::where('production_order_id', $order->id)->value('price'));
+        $this->get(route('production-orders.costing.edit', $order))->assertOk()->assertSee('450');
     }
 
     public function test_completing_a_lot_clears_its_wip_even_when_costing_is_above_material(): void
@@ -237,7 +277,7 @@ class CuttingTest extends TestCase
         $cutting = Cutting::sole();
 
         $this->get(route('cuttings.create', ['site_id' => $this->factory->id]))->assertOk()->assertSee('Cotton Fabric');
-        $this->get(route('cuttings.show', $cutting))->assertOk()->assertSee('CUT-000001')->assertSee('16-18-20')->assertSee('No costing yet');
+        $this->get(route('cuttings.show', $cutting))->assertOk()->assertSee('FRK-01')->assertSee('16-18-20')->assertSee('No costing yet');
         $this->get(route('production-orders.costing.edit', $this->lot('14-16')))->assertOk()->assertSee('False Fabric');
 
         $supervisor = User::factory()->create();

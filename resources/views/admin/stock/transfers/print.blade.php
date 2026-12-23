@@ -84,7 +84,7 @@
                     <td class="px-3 py-2 text-slate-500">{{ $loop->iteration }}</td>
                     <td class="px-3 py-2">
                         <span class="block font-semibold text-slate-800">{{ $item->product->name }}</span>
-                        <span class="block text-xs text-slate-400">{{ $item->productVariant->sku ?? $item->product->sku }}</span>
+                        <span class="block font-mono text-xs text-slate-400">{{ $item->lot?->lot_no ?? ($item->productVariant->sku ?? $item->product->sku) }}</span>
                     </td>
                     <td class="px-3 py-2 text-slate-700">{{ $item->productVariant?->label ?? '—' }}</td>
                     <td class="px-3 py-2 text-right font-semibold text-slate-800">{{ $qty($item->quantity) }} {{ $item->product->stockUnit?->short_name }}</td>

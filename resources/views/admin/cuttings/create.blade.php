@@ -61,7 +61,7 @@
                         <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-800 text-sm font-bold text-white">1</span>
                         <div class="min-w-0 flex-1">
                             <h3 class="font-semibold text-slate-800">{{ __('What is being cut?') }}</h3>
-                            <p class="text-xs text-slate-500">{{ __('No.') }} <b class="font-mono text-slate-700">{{ $nextNo }}</b> · {{ $site->name }}
+                            <p class="text-xs text-slate-500">{{ __('No.') }} <b class="font-mono text-slate-700" x-text="product ? product.next_no : '—'">—</b> · {{ $site->name }}
                                 <a href="{{ route('cuttings.create', ['site_id' => '']) }}" class="ml-1 font-medium text-accent-600">{{ __('change') }}</a></p>
                         </div>
                     </div>
@@ -221,7 +221,7 @@
                 <div class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
                     <div class="bg-gradient-to-r from-brand-900 to-brand-700 px-5 py-4 text-white">
                         <span class="block text-[11px] font-semibold uppercase tracking-widest text-brand-200">{{ __('Cutting') }}</span>
-                        <span class="mt-1 block font-mono text-xl font-bold">{{ $nextNo }}</span>
+                        <span class="mt-1 block font-mono text-xl font-bold" x-text="product ? product.next_no : '—'">—</span>
                     </div>
                     <dl class="divide-y divide-slate-100 text-sm">
                         <div class="flex justify-between gap-3 px-5 py-3">

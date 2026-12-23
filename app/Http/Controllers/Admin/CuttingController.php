@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\ResolvesStockItems;
 use App\Http\Controllers\Controller;
 use App\Models\Attribute;
 use App\Models\Cutting;
+use App\Models\Lot;
 use App\Models\CuttingFabric;
 use App\Models\Product;
 use App\Models\ProductionCostLine;
@@ -26,8 +27,8 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Cutting: one finished item cut in several sizes from several fabrics
- * (CUT-000001). Each size becomes its own production lot
- * (CUT-000001-14-16) that then moves through Sewing → Finishing →
+ * (P-001-01, from the item's code). Each size becomes its own production
+ * lot (P-001-01-14-16) that then moves through Sewing → Finishing →
  * Blister/Poly on the production page. Each size lot carries a
  * hand-written costing that becomes its finished-stock cost.
  * See docs/garments-production.md.
@@ -82,6 +83,7 @@ class CuttingController extends Controller implements HasMiddleware
                     'sku' => $p->sku,
                     'image' => $p->image_url ?? null,
                     'has_variants' => (bool) $p->has_variants,
+                    'next_no' => Lot::nextBaseNo($p),
                     'can_add_sizes' => $sizeOnly,
                     'sizes' => $variants->map(fn ($v) => [
                         'variant_id' => $v->id,
@@ -102,7 +104,6 @@ class CuttingController extends Controller implements HasMiddleware
             'products' => $products,
             'sizeValues' => $sizeValues,
             'fabricOptions' => $fabricOptions,
-            'nextNo' => Cutting::nextNumber(),
         ]);
     }
 
@@ -157,7 +158,7 @@ class CuttingController extends Controller implements HasMiddleware
             $sizes = $this->resolveSizes($product, $rows);
 
             $cutting = Cutting::create([
-                'cutting_no' => Cutting::nextNumber(),
+                'cutting_no' => Lot::nextBaseNo($product),
                 'site_id' => $site->id,
                 'product_id' => $product->id,
                 'cutting_date' => $validated['cutting_date'],
@@ -211,9 +212,9 @@ class CuttingController extends Controller implements HasMiddleware
             $totalPcs = array_sum(array_column($sizes, 'pcs'));
             $allocated = [];
             foreach ($sizes as $s => $size) {
-                $suffix = $size['variant'] ? Str::upper(Str::slug($size['variant']->label)) : 'STD';
+                $lotNo = Lot::numberFor($cutting->cutting_no, $size['variant']);
                 $order = ProductionOrder::create([
-                    'production_no' => "{$cutting->cutting_no}-{$suffix}",
+                    'production_no' => $lotNo,
                     'cutting_id' => $cutting->id,
                     'site_id' => $site->id,
                     'product_id' => $product->id,
@@ -221,6 +222,17 @@ class CuttingController extends Controller implements HasMiddleware
                     'start_date' => $validated['cutting_date'],
                     'status' => 'in_progress',
                     'created_by' => Auth::id(),
+                ]);
+
+                // The bundle's number from cutting to sale — its cost and
+                // price are filled in at costing.
+                Lot::create([
+                    'lot_no' => $lotNo,
+                    'base_no' => $cutting->cutting_no,
+                    'product_id' => $product->id,
+                    'product_variant_id' => $size['variant']?->id,
+                    'production_order_id' => $order->id,
+                    'source' => 'production',
                 ]);
 
                 $entry = $order->stageEntries()->create([
@@ -343,7 +355,7 @@ class CuttingController extends Controller implements HasMiddleware
 
     public function editCosting(ProductionOrder $productionOrder)
     {
-        $productionOrder->load(['cutting', 'product', 'productVariant.attributeValues', 'costLines']);
+        $productionOrder->load(['cutting', 'product', 'productVariant.attributeValues', 'costLines', 'lot']);
         $totals = $productionOrder->stageTotals();
 
         return view('admin.cuttings.costing', [
@@ -364,6 +376,8 @@ class CuttingController extends Controller implements HasMiddleware
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.name' => ['required', 'string', 'max:100'],
             'lines.*.amount' => ['required', 'numeric', 'min:0', 'max:9999999'],
+            // Wholesale price per piece of this lot — optional, can be set later.
+            'price' => ['nullable', 'numeric', 'min:0', 'max:9999999'],
         ], [
             'lines.required' => 'Add at least one cost.',
             'lines.*.name.required' => 'Give every cost a name.',
@@ -379,6 +393,7 @@ class CuttingController extends Controller implements HasMiddleware
                     'sort_order' => $i,
                 ]);
             }
+            $productionOrder->lot?->update(['price' => $validated['price'] ?? null]);
         });
 
         $redirect = $productionOrder->cutting_id

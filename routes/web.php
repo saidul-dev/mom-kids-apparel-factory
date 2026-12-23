@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\InternalConsumptionController;
 use App\Http\Controllers\Admin\LeaveRequestController;
 use App\Http\Controllers\Admin\LeaveTypeController;
 use App\Http\Controllers\Admin\LedgerAccountController;
+use App\Http\Controllers\Admin\LotController;
 use App\Http\Controllers\Admin\MilestoneController;
 use App\Http\Controllers\Admin\PartyController;
 use App\Http\Controllers\Admin\PaymentController;
@@ -138,8 +139,12 @@ Route::prefix('admin')->group(function () {
         Route::post('/production-orders/{productionOrder}/design-image', [CuttingController::class, 'updateDesignImage'])->name('production-orders.design-image');
         Route::get('/production-orders/{productionOrder}/costing', [CuttingController::class, 'editCosting'])->name('production-orders.costing.edit');
         Route::put('/production-orders/{productionOrder}/costing', [CuttingController::class, 'updateCosting'])->name('production-orders.costing.update');
+        Route::get('/lots', [LotController::class, 'index'])->name('lots.index');
+        Route::get('/lots/{lot}', [LotController::class, 'show'])->name('lots.show');
+        Route::patch('/lots/{lot}', [LotController::class, 'update'])->name('lots.update');
 
         // Customer orders from the Factory / wholesale Outlet: Order -> Deliver.
+        Route::get('/sales-orders/lot-lookup', [SalesOrderController::class, 'lotLookup'])->name('sales-orders.lot-lookup');
         Route::resource('sales-orders', SalesOrderController::class)->only(['index', 'create', 'store', 'show'])
             ->parameters(['sales-orders' => 'salesOrder']);
         Route::post('/sales-orders/{salesOrder}/deliver', [SalesOrderController::class, 'deliver'])->name('sales-orders.deliver');

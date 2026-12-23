@@ -5,6 +5,9 @@
     // added, so the type picker only shows when it doesn't.
     $formType = old('type', $product->type ?? request('type'));
     $pickType = ! array_key_exists((string) $formType, \App\Models\Product::TYPES);
+    // A garment's cost, price, barcode and stock live on its lots, so the
+    // garment form doesn't ask for them.
+    $isGarment = ! $pickType && $formType === 'finished_good';
     // A new garment is almost always counted in pieces — start there so the
     // (required) Unit can't be silently left empty.
     $defaultUnitId = (! $editing && $formType !== 'raw_material')
@@ -147,7 +150,7 @@
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
+                <div class="{{ $isGarment ? 'sm:col-span-2' : '' }}">
                     <x-input-label :value="__('Code / SKU')" />
                     @if ($editing)
                     <div class="mt-1 flex h-[42px] items-center rounded-lg bg-slate-50 px-3 font-mono text-sm font-semibold text-slate-700 ring-1 ring-slate-200">{{ $product->sku }}</div>
@@ -160,6 +163,10 @@
                     @endif
                     <x-input-error class="mt-2" :messages="$errors->get('sku')" />
                 </div>
+                @if ($isGarment)
+                    <p class="mt-1 text-[11px] text-slate-400">{{ __('Lot numbers start with this code, e.g. P-001-01-16.') }}</p>
+                @endif
+                @unless ($isGarment)
                 <div>
                     <x-input-label for="barcode" :value="__('Barcode')" />
                     <div class="relative mt-1">
@@ -170,6 +177,7 @@
                     <p class="mt-1 text-[11px] text-slate-400">{{ __('Leave blank — only type one if a buyer gave you their own barcode.') }}</p>
                     <x-input-error class="mt-2" :messages="$errors->get('barcode')" />
                 </div>
+                @endunless
             </div>
         </div>
 
@@ -254,6 +262,20 @@
     </div>
 
     <!-- Price & stock -->
+    @if ($isGarment)
+    <div class="lg:col-span-3 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+        <div class="mb-4">
+            <h3 class="font-bold text-brand-900">{{ __('Stock Alert') }}</h3>
+            <p class="text-xs text-slate-400">{{ __('Cost, price and stock are kept per lot — set at costing or Opening Quantity.') }}</p>
+        </div>
+        <div class="max-w-xs">
+            <x-input-label for="reorder_level" :value="__('Low Stock Alert At')" />
+            <x-text-input id="reorder_level" name="reorder_level" type="number" min="0" class="mt-1 block w-full"
+                          :value="old('reorder_level', $product->reorder_level ?? '0')" required />
+            <x-input-error class="mt-2" :messages="$errors->get('reorder_level')" />
+        </div>
+    </div>
+    @else
     <div class="lg:col-span-3 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
         <div class="mb-4">
             <h3 class="font-bold text-brand-900">{{ __('Price & Stock Alert') }}</h3>
@@ -321,6 +343,7 @@
             </p>
         </div>
     </div>
+    @endif
 
     <!-- Sizes -->
     <div class="lg:col-span-3 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200" x-show="type === 'finished_good'" x-cloak>

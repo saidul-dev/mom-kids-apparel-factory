@@ -98,7 +98,7 @@
                         <span class="block font-semibold text-slate-800">
                             {{ $item->product->name }}{{ $item->productVariant ? ' — '.$item->productVariant->label : '' }}
                         </span>
-                        <span class="block text-xs text-slate-400">{{ $item->productVariant->sku ?? $item->product->sku }}</span>
+                        <span class="block font-mono text-xs text-slate-400">{{ $item->lot?->lot_no ?? ($item->productVariant->sku ?? $item->product->sku) }}</span>
                     </td>
                     @if ($order->status === 'pending')
                     @php($short = $balances[$item->id] < (float) $item->quantity)

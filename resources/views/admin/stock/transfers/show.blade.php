@@ -99,7 +99,7 @@
                         <span class="block font-semibold text-slate-800">
                             {{ $item->product->name }}{{ $item->productVariant ? ' — '.$item->productVariant->label : '' }}
                         </span>
-                        <span class="block text-xs text-slate-400">{{ $item->productVariant->sku ?? $item->product->sku }}</span>
+                        <span class="block font-mono text-xs text-slate-400">{{ $item->lot?->lot_no ?? ($item->productVariant->sku ?? $item->product->sku) }}</span>
                     </td>
                     <td class="px-5 py-3 text-slate-600">{{ $item->product->stockUnit?->short_name ?? '—' }}</td>
                     <td class="px-5 py-3 text-right font-semibold text-slate-800">{{ rtrim(rtrim(number_format($item->quantity, 4), '0'), '.') ?: '0' }}</td>

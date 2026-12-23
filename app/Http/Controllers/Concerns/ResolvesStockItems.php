@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Models\Lot;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Site;
@@ -89,28 +90,89 @@ trait ResolvesStockItems
     }
 
     /**
-     * Split the "product-{id}"/"variant-{id}" picker value back into its
-     * parent Product (and ProductVariant, when it's a variant row).
+     * Garments are stocked, moved and sold by lot: one picker option per lot
+     * of an active garment — "lot-{id}", named "P-001-01-16 · Panjabi · 16",
+     * with its stock at $siteId, its cost and its wholesale price.
+     */
+    protected function lotOptions(int $siteId, bool $inStockOnly = false): Collection
+    {
+        $lots = Lot::with(['product.stockUnit', 'productVariant.attributeValues'])
+            ->whereHas('product', fn ($q) => $q->where('status', true)->where('type', 'finished_good'))
+            ->orderByDesc('id')
+            ->get();
+        $balances = Lot::balancesAt($siteId, $lots->pluck('id')->all());
+
+        $options = $lots->map(fn (Lot $lot) => [
+            'id' => "lot-{$lot->id}",
+            'lot_no' => $lot->lot_no,
+            'name' => $lot->label,
+            'unit' => $lot->product->stockUnit?->short_name,
+            'balance' => round((float) ($balances[$lot->id] ?? 0), 4),
+            'cost' => round((float) $lot->unit_cost, 2),
+            'price' => $lot->price !== null ? round((float) $lot->price, 2) : null,
+        ]);
+
+        if ($inStockOnly) {
+            $options = $options->filter(fn ($o) => $o['balance'] > 0);
+        }
+
+        return $options->values();
+    }
+
+    /**
+     * What a stock screen can move at a Site: fabric & accessories as
+     * items, garments as lots.
+     */
+    protected function movableOptions(int $siteId, bool $inStockOnly = false): Collection
+    {
+        return $this->stockItemOptions($siteId, $inStockOnly, 'raw_material')
+            ->concat($this->lotOptions($siteId, $inStockOnly))
+            ->values();
+    }
+
+    /** On-hand at a Site — of the lot when there is one, else of the item. */
+    protected function onHand(int $siteId, Product $product, ?ProductVariant $variant, ?Lot $lot): float
+    {
+        return $lot ? $lot->balanceAt($siteId) : StockMovement::balanceFor($product->id, $variant?->id, $siteId);
+    }
+
+    /** What one unit leaves at: the lot's cost, else the item's average. */
+    protected function unitCostOf(Product $product, ?ProductVariant $variant, ?Lot $lot): float
+    {
+        return $lot ? (float) $lot->unit_cost : $this->averageCost($product, $variant);
+    }
+
+    /**
+     * Split the "product-{id}"/"variant-{id}"/"lot-{id}" picker value back
+     * into [Product, ?ProductVariant, ?Lot] — the lot only for "lot-".
      */
     protected function resolveItem(?string $item): array
     {
         if (! $item || ! str_contains($item, '-')) {
-            return [null, null];
+            return [null, null, null];
         }
 
         [$kind, $id] = explode('-', $item, 2);
 
+        if ($kind === 'lot') {
+            $lot = Lot::with(['product', 'productVariant'])
+                ->whereHas('product', fn ($q) => $q->where('status', true))
+                ->find($id);
+
+            return $lot ? [$lot->product, $lot->productVariant, $lot] : [null, null, null];
+        }
+
         if ($kind === 'product') {
-            return [Product::where('status', true)->where('has_variants', false)->find($id), null];
+            return [Product::where('status', true)->where('has_variants', false)->find($id), null, null];
         }
 
         if ($kind === 'variant') {
             $variant = ProductVariant::with('product')->where('status', true)->find($id);
 
-            return [$variant?->product, $variant];
+            return [$variant?->product, $variant, null];
         }
 
-        return [null, null];
+        return [null, null, null];
     }
 
     protected function itemLabel(Product $product, ?ProductVariant $variant): string

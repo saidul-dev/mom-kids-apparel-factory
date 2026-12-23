@@ -132,6 +132,35 @@ class ProductVariantTest extends TestCase
         $this->assertSame('165.00', $product->variants->firstWhere('id', $existingId)->selling_price);
     }
 
+    public function test_a_removed_size_that_has_lots_is_kept_inactive(): void
+    {
+        $size = Attribute::create(['name' => 'Size']);
+        $small = $size->values()->create(['value' => '14-16']);
+        $large = $size->values()->create(['value' => '16-18-20']);
+
+        $this->actingAs($this->admin())
+            ->post(route('products.store'), $this->variablePayload([
+                ['status' => '1', 'values' => [$size->id => $small->id]],
+            ]));
+        $product = Product::firstWhere('sku', 'POLO');
+        $smallVariant = $product->variants->first();
+        \App\Models\Lot::create([
+            'lot_no' => 'POLO-01-14-16', 'base_no' => 'POLO-01', 'product_id' => $product->id,
+            'product_variant_id' => $smallVariant->id, 'source' => 'production',
+        ]);
+
+        // 14-16 unticked, 16-18-20 ticked.
+        $this->actingAs($this->admin())
+            ->put(route('products.update', $product), $this->variablePayload([
+                ['status' => '1', 'values' => [$size->id => $large->id]],
+            ]) + ['sku' => 'POLO'])
+            ->assertRedirect(route('products.index', ['type' => 'finished_good']));
+
+        $smallVariant->refresh();
+        $this->assertFalse((bool) $smallVariant->status);
+        $this->assertSame(2, $product->variants()->count());
+    }
+
     public function test_turning_off_variants_deletes_them(): void
     {
         $color = Attribute::create(['name' => 'Color']);

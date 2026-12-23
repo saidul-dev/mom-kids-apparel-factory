@@ -8,7 +8,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
- * One cutting of a finished item in several sizes (CUT-000001). Each size
+ * One cutting of a finished item in several sizes, numbered from the
+ * item's code (P-001-01 — see Lot::nextBaseNo()). Each size
  * cut is its own production lot underneath (productionOrders), which then
  * moves through Sewing → Finishing → Blister/Poly on its own.
  * See docs/garments-production.md.
@@ -28,17 +29,6 @@ class Cutting extends Model
         'cutting_date' => 'date',
     ];
 
-    public static function nextNumber(): string
-    {
-        $last = static::query()->orderByDesc('id')->value('cutting_no');
-        $n = $last ? (int) preg_replace('/\D/', '', $last) + 1 : 1;
-
-        do {
-            $no = 'CUT-'.str_pad((string) $n++, 6, '0', STR_PAD_LEFT);
-        } while (static::where('cutting_no', $no)->exists());
-
-        return $no;
-    }
 
     public function site(): BelongsTo
     {

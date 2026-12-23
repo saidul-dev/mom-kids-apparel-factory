@@ -7,6 +7,7 @@ use App\Models\Attribute;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\CompanySetting;
+use App\Models\Lot;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Site;
@@ -56,7 +57,17 @@ class ProductController extends Controller implements HasMiddleware
         $kindCounts = Product::where('type', 'raw_material')->selectRaw('material_kind, COUNT(*) as total')
             ->groupBy('material_kind')->pluck('total', 'material_kind');
 
-        return view('admin.products.index', compact('products', 'type', 'kind', 'typeCounts', 'kindCounts'));
+        // Garments: pieces on hand across all sites, summed from their lots.
+        $garmentStock = $type === 'finished_good'
+            ? StockMovement::whereIn('product_id', $products->pluck('id'))
+                ->selectRaw("product_id, SUM(CASE WHEN direction = 'in' THEN quantity ELSE -quantity END) as qty")
+                ->groupBy('product_id')->pluck('qty', 'product_id')
+            : collect();
+        if ($type === 'finished_good') {
+            $products->load('variants.attributeValues');
+        }
+
+        return view('admin.products.index', compact('products', 'type', 'kind', 'typeCounts', 'kindCounts', 'garmentStock'));
     }
 
     public function create()
@@ -144,8 +155,14 @@ class ProductController extends Controller implements HasMiddleware
             if ($product->has_variants) {
                 $rowVariants = $this->syncVariants($product, $variants);
             } else {
-                // Feature turned off — drop any existing variants and their links.
+                // Feature turned off — drop any existing variants and their
+                // links; sizes that have lots are only switched off.
                 $product->variants()->each(function (ProductVariant $variant) {
+                    if (Lot::where('product_variant_id', $variant->id)->exists()) {
+                        $variant->update(['status' => false]);
+
+                        return;
+                    }
                     $variant->attributeValues()->detach();
                     $variant->delete();
                 });
@@ -174,17 +191,27 @@ class ProductController extends Controller implements HasMiddleware
         return back()->with('success', "Product \"{$product->name}\" is now ".($product->status ? 'active' : 'inactive').'.');
     }
 
-    public function barcode()
+    /**
+     * Lot labels for the bundles: a CODE128 barcode of the lot no (it has
+     * letters and dashes), with the item, size and wholesale price.
+     */
+    public function barcode(Request $request)
     {
-        $products = Product::orderBy('name')->get()->map(fn (Product $product) => [
-            'id' => $product->id,
-            'name' => $product->name,
-            'value' => $product->barcode ?: $product->sku,
-            'price' => number_format($product->selling_price, 2),
-        ]);
+        $lots = Lot::with(['product', 'productVariant.attributeValues'])
+            ->whereHas('product', fn ($q) => $q->where('status', true))
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (Lot $lot) => [
+                'id' => $lot->id,
+                'name' => $lot->label,
+                'value' => $lot->lot_no,
+                'item' => $lot->product->name.($lot->size_label ? ' · '.$lot->size_label : ''),
+                'price' => $lot->price !== null ? number_format($lot->price, 2) : null,
+            ]);
 
         return view('admin.products.barcode', [
-            'products' => $products,
+            'products' => $lots,
+            'selected' => $request->integer('lot') ?: null,
             'companyName' => CompanySetting::current()->name,
         ]);
     }
@@ -365,8 +392,9 @@ class ProductController extends Controller implements HasMiddleware
      */
     protected function applyStock(Product $product, array $stock, array $variantRows, array $rowVariants): void
     {
+        // Garment stock is entered per lot (Opening Quantity), never here.
         $siteId = $stock['stock_site_id'] ?? null;
-        if (! $siteId) {
+        if (! $siteId || $product->type === 'finished_good') {
             return;
         }
 
@@ -447,8 +475,9 @@ class ProductController extends Controller implements HasMiddleware
             // Shown on the product page regardless of ecommerce_enabled —
             // see the short_description migration for why it's separate.
             'short_description' => ['nullable', 'string', 'max:500'],
-            'estimated_cost' => ['required', 'numeric', 'min:0'],
-            'selling_price' => ['required', 'numeric', 'min:0'],
+            // Garments keep cost and price on their lots — not on this form.
+            'estimated_cost' => ['required_unless:type,finished_good', 'nullable', 'numeric', 'min:0'],
+            'selling_price' => ['nullable', 'numeric', 'min:0'],
             'reorder_level' => ['required', 'integer', 'min:0'],
             'image' => ['nullable', 'image', 'max:2048'],
             'remove_image' => ['nullable', 'boolean'],
@@ -470,6 +499,15 @@ class ProductController extends Controller implements HasMiddleware
 
         // Only raw materials are Fabric / Accessory.
         $validated['material_kind'] = $validated['type'] === 'raw_material' ? $validated['material_kind'] : null;
+
+        // A garment's cost and price live on its lots and its barcode is
+        // the lot's; whatever such fields arrive are not the product's.
+        if ($validated['type'] === 'finished_good') {
+            unset($validated['estimated_cost'], $validated['barcode']);
+            $validated['selling_price'] = $product?->selling_price ?? 0;
+        } else {
+            $validated['selling_price'] ??= 0;
+        }
 
         $validated['purchase_unit_conversion'] ??= 1;
         $validated['sale_unit_conversion'] ??= 1;
@@ -598,8 +636,14 @@ class ProductController extends Controller implements HasMiddleware
             }
         }
 
-        // Remove variants no longer present.
+        // Remove variants no longer present — except a size that already has
+        // lots (bundles, stock, sales point at it): that one is switched off.
         $product->variants()->whereNotIn('id', $keepIds)->each(function (ProductVariant $variant) {
+            if (Lot::where('product_variant_id', $variant->id)->exists()) {
+                $variant->update(['status' => false]);
+
+                return;
+            }
             $variant->attributeValues()->detach();
             $variant->delete();
         });

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Concerns\ResolvesStockItems;
 use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -16,6 +17,8 @@ use Illuminate\Validation\ValidationException;
 
 class InternalConsumptionController extends Controller implements HasMiddleware
 {
+    use ResolvesStockItems;
+
     public static function middleware(): array
     {
         return [
@@ -43,13 +46,13 @@ class InternalConsumptionController extends Controller implements HasMiddleware
         $avgCost = 0;
 
         if ($site) {
-            $items = $this->itemOptions();
+            $items = $this->movableOptions($site->id)->map(fn ($o) => (object) $o);
 
-            [$product, $variant] = $this->resolveItem($request->string('item'));
+            [$product, $variant, $lot] = $this->resolveItem($request->string('item'));
 
             if ($product) {
-                $balance = $this->currentBalance($site->id, $product->id, $variant?->id);
-                $avgCost = (float) ($variant->estimated_cost ?? $product->estimated_cost);
+                $balance = $this->onHand($site->id, $product, $variant, $lot);
+                $avgCost = $this->unitCostOf($product, $variant, $lot);
             }
         }
 
@@ -78,13 +81,17 @@ class InternalConsumptionController extends Controller implements HasMiddleware
             'moved_at' => ['required', 'date'],
         ]);
 
-        [$product, $variant] = $this->resolveItem($validated['item']);
+        [$product, $variant, $lot] = $this->resolveItem($validated['item']);
 
         if (! $product) {
             throw ValidationException::withMessages(['item' => 'Pick a valid product or variant.']);
         }
 
-        $balance = $this->currentBalance($validated['site_id'], $product->id, $variant?->id);
+        if (! $lot && $product->type === 'finished_good') {
+            throw ValidationException::withMessages(['item' => 'Garments move by lot — pick the lot.']);
+        }
+
+        $balance = $this->onHand((int) $validated['site_id'], $product, $variant, $lot);
 
         if ($validated['quantity'] > $balance) {
             throw ValidationException::withMessages([
@@ -92,13 +99,14 @@ class InternalConsumptionController extends Controller implements HasMiddleware
             ]);
         }
 
-        // Never trust a client-supplied cost — an out movement is always
-        // valued at whatever the item's current weighted-average cost is.
-        $unitCost = (float) ($variant->estimated_cost ?? $product->estimated_cost);
+        // Never trust a client-supplied cost — an out movement is valued at
+        // its lot's cost, or the item's current weighted-average cost.
+        $unitCost = $this->unitCostOf($product, $variant, $lot);
 
         $movement = StockMovement::create([
             'product_id' => $product->id,
             'product_variant_id' => $variant?->id,
+            'lot_id' => $lot?->id,
             'site_id' => $validated['site_id'],
             'type' => 'internal_consumption',
             'quantity' => $validated['quantity'],
@@ -111,7 +119,7 @@ class InternalConsumptionController extends Controller implements HasMiddleware
             'created_by' => Auth::id(),
         ]);
 
-        $label = $variant ? "{$product->name} — {$variant->label}" : $product->name;
+        $label = $lot ? "{$lot->lot_no} {$product->name}" : ($variant ? "{$product->name} — {$variant->label}" : $product->name);
         $costValue = round($validated['quantity'] * $unitCost, 2);
 
         // Nothing costed yet (fresh item, never had a costed "in" movement)
@@ -135,67 +143,6 @@ class InternalConsumptionController extends Controller implements HasMiddleware
             ->with('success', "Internal consumption recorded for {$label}.");
     }
 
-    /**
-     * Every active simple product and active variant, as {value, name}
-     * options for the item picker — value is "product-{id}" or
-     * "variant-{id}" so a single select can carry either kind.
-     */
-    protected function itemOptions()
-    {
-        $products = Product::where('status', true)
-            ->where('has_variants', false)
-            ->orderBy('name')
-            ->get()
-            ->map(fn (Product $p) => (object) [
-                'id' => "product-{$p->id}",
-                'name' => "{$p->name} ({$p->sku})",
-            ]);
 
-        $variants = ProductVariant::with(['product', 'attributeValues'])
-            ->where('status', true)
-            ->whereHas('product', fn ($q) => $q->where('status', true)->where('has_variants', true))
-            ->get()
-            ->map(fn (ProductVariant $v) => (object) [
-                'id' => "variant-{$v->id}",
-                'name' => "{$v->product->name} — {$v->label} ({$v->sku})",
-            ]);
 
-        return $products->concat($variants)->sortBy('name')->values();
-    }
-
-    /**
-     * Split the "product-{id}"/"variant-{id}" picker value back into its
-     * parent Product (and ProductVariant, when it's a variant row).
-     */
-    protected function resolveItem(?string $item): array
-    {
-        if (! $item || ! str_contains($item, '-')) {
-            return [null, null];
-        }
-
-        [$kind, $id] = explode('-', $item, 2);
-
-        if ($kind === 'product') {
-            $product = Product::with('stockUnit')->where('status', true)->where('has_variants', false)->find($id);
-
-            return [$product, null];
-        }
-
-        if ($kind === 'variant') {
-            $variant = ProductVariant::with('product.stockUnit')->where('status', true)->find($id);
-
-            return [$variant?->product, $variant];
-        }
-
-        return [null, null];
-    }
-
-    protected function currentBalance(int $siteId, int $productId, ?int $variantId): float
-    {
-        $query = StockMovement::where('site_id', $siteId)->where('product_id', $productId);
-        $variantId ? $query->where('product_variant_id', $variantId) : $query->whereNull('product_variant_id');
-
-        return (float) $query->selectRaw("SUM(CASE WHEN direction = 'in' THEN quantity ELSE -quantity END) as balance")
-            ->value('balance') ?? 0;
-    }
 }

@@ -45,7 +45,7 @@ class PurchaseTest extends TestCase
         $category = Category::create(['name' => 'Fabric']);
         $unit = Unit::create(['name' => 'Kilogram', 'short_name' => 'Kg']);
         $this->fabric = Product::create([
-            'name' => 'Cotton Jersey', 'sku' => 'FAB-1', 'category_id' => $category->id,
+            'name' => 'Cotton Jersey', 'type' => 'raw_material', 'material_kind' => 'fabric', 'sku' => 'FAB-1', 'category_id' => $category->id,
             'stock_unit_id' => $unit->id, 'estimated_cost' => 0, 'selling_price' => 0, 'status' => true,
         ]);
     }

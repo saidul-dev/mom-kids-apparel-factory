@@ -29,7 +29,7 @@ class SalesOrderController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('permission:sales.view', only: ['index', 'show']),
-            new Middleware('permission:sales.create', only: ['create', 'store']),
+            new Middleware('permission:sales.create', only: ['create', 'store', 'lotLookup']),
             new Middleware('permission:sales.approve', only: ['deliver']),
             new Middleware('permission:sales.edit', only: ['cancel']),
         ];
@@ -61,9 +61,12 @@ class SalesOrderController extends Controller implements HasMiddleware
         $customers = Party::where('is_customer', true)->where('status', true)->orderBy('name')->get(['id', 'name']);
         $site = Site::find($this->dutySiteId($request));
 
-        // Every item is orderable (an order can be taken before production
-        // finishes) — stock is only enforced on delivery.
-        $itemOptions = $site ? $this->stockItemOptions($site->id, false, 'finished_good') : collect();
+        // Garments are sold by lot. Every lot is orderable (an order can be
+        // taken before production finishes) — stock is only enforced on delivery.
+        $itemOptions = $site ? $this->lotOptions($site->id) : collect();
+        if (! $request->user()->can('production.approve')) {
+            $itemOptions = $itemOptions->map(fn ($o) => array_merge($o, ['cost' => null]));
+        }
 
         return view('admin.sales-orders.create', compact('sites', 'customers', 'site', 'itemOptions'));
     }
@@ -89,15 +92,16 @@ class SalesOrderController extends Controller implements HasMiddleware
 
         $rows = [];
         foreach ($validated['items'] as $i => $row) {
-            [$product, $variant] = $this->resolveItem($row['item']);
+            [$product, $variant, $lot] = $this->resolveItem($row['item']);
 
-            if (! $product || $product->isRawMaterial()) {
-                throw ValidationException::withMessages(["items.{$i}.item" => 'Pick a finished goods item.']);
+            if (! $lot || $product->isRawMaterial()) {
+                throw ValidationException::withMessages(["items.{$i}.item" => 'Pick a lot — scan or type its lot no.']);
             }
 
             $rows[] = [
                 'product' => $product,
                 'variant' => $variant,
+                'lot' => $lot,
                 'quantity' => (float) $row['quantity'],
                 'unit_price' => round((float) $row['unit_price'], 2),
                 'line_total' => round((float) $row['quantity'] * (float) $row['unit_price'], 2),
@@ -130,6 +134,7 @@ class SalesOrderController extends Controller implements HasMiddleware
                 $order->items()->create([
                     'product_id' => $row['product']->id,
                     'product_variant_id' => $row['variant']?->id,
+                    'lot_id' => $row['lot']->id,
                     'quantity' => $row['quantity'],
                     'unit_price' => $row['unit_price'],
                     'line_total' => $row['line_total'],
@@ -143,17 +148,38 @@ class SalesOrderController extends Controller implements HasMiddleware
             ->with('success', "Order {$order->order_no} created — deliver it once the goods are ready.");
     }
 
+    /**
+     * Scanner / typed lot no → the lot as a cart option (case and spaces
+     * ignored), or 404.
+     */
+    public function lotLookup(Request $request)
+    {
+        $validated = $request->validate([
+            'site_id' => ['required', 'integer', 'exists:sites,id'],
+            'lot_no' => ['required', 'string', 'max:100'],
+        ]);
+
+        $lotNo = strtoupper(trim($validated['lot_no']));
+        $option = $this->lotOptions((int) $validated['site_id'])->firstWhere('lot_no', $lotNo);
+
+        return $option
+            ? response()->json($option)
+            : response()->json(['message' => __('Lot :lot not found.', ['lot' => $lotNo])], 404);
+    }
+
     public function show(SalesOrder $salesOrder)
     {
         $salesOrder->load([
             'site', 'party', 'createdBy', 'deliveredBy', 'ledgerTransactions',
-            'items.product.stockUnit', 'items.productVariant.attributeValues',
+            'items.product.stockUnit', 'items.productVariant.attributeValues', 'items.lot',
         ]);
 
         // Live stock per line, so the screen shows what's short before
         // anyone tries to deliver.
         $balances = $salesOrder->items->mapWithKeys(fn ($item) => [
-            $item->id => StockMovement::balanceFor($item->product_id, $item->product_variant_id, $salesOrder->site_id),
+            $item->id => $item->lot
+                ? $item->lot->balanceAt($salesOrder->site_id)
+                : StockMovement::balanceFor($item->product_id, $item->product_variant_id, $salesOrder->site_id),
         ]);
 
         return view('admin.sales-orders.show', ['order' => $salesOrder, 'balances' => $balances]);
@@ -161,7 +187,7 @@ class SalesOrderController extends Controller implements HasMiddleware
 
     /**
      * Ship the order: one `sale` out per line at the order's Site, valued
-     * at the current average cost, then bill the customer —
+     * at the line's lot cost, then bill the customer —
      * Debit Accounts Receivable (+ Discount Allowed) / Credit Sales Revenue,
      * and Debit COGS / Credit Inventory.
      */
@@ -171,13 +197,13 @@ class SalesOrderController extends Controller implements HasMiddleware
             return back()->with('error', 'Only a pending order can be delivered.');
         }
 
-        $salesOrder->load(['items.product', 'items.productVariant', 'party', 'site']);
+        $salesOrder->load(['items.product', 'items.productVariant', 'items.lot', 'party', 'site']);
 
         foreach ($salesOrder->items as $item) {
-            $balance = StockMovement::balanceFor($item->product_id, $item->product_variant_id, $salesOrder->site_id);
+            $balance = $item->lot->balanceAt($salesOrder->site_id);
 
             if ((float) $item->quantity > $balance) {
-                $label = $this->itemLabel($item->product, $item->productVariant);
+                $label = "{$item->lot->lot_no} ({$this->itemLabel($item->product, $item->productVariant)})";
 
                 return back()->with('error', "{$label}: only {$balance} in stock at {$salesOrder->site->name}.");
             }
@@ -188,12 +214,14 @@ class SalesOrderController extends Controller implements HasMiddleware
             $costTotal = 0;
 
             foreach ($salesOrder->items as $item) {
-                $unitCost = $this->averageCost($item->product, $item->productVariant);
+                // Lot-true profit: each line leaves at its own lot's cost.
+                $unitCost = (float) $item->lot->unit_cost;
                 $item->update(['unit_cost' => $unitCost]);
 
                 StockMovement::create([
                     'product_id' => $item->product_id,
                     'product_variant_id' => $item->product_variant_id,
+                    'lot_id' => $item->lot_id,
                     'site_id' => $salesOrder->site_id,
                     'type' => 'sale',
                     'quantity' => $item->quantity,

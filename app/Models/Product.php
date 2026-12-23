@@ -192,4 +192,33 @@ class Product extends Model
     {
         return (bool) $this->has_variants;
     }
+
+    public function lots(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(Lot::class);
+    }
+
+    /**
+     * The price a shopper sees: a garment's newest lot that is in stock and
+     * has a price (lots carry the price, the product doesn't); any other
+     * item its own selling price. Null when there is nothing to show.
+     */
+    public function displayPrice(): ?float
+    {
+        if ($this->type !== 'finished_good') {
+            return (float) $this->selling_price ?: null;
+        }
+
+        $lots = $this->lots()->whereNotNull('price')->orderByDesc('id')->get(['id', 'price']);
+        foreach ($lots as $lot) {
+            $inStock = StockMovement::where('lot_id', $lot->id)
+                ->selectRaw("SUM(CASE WHEN direction = 'in' THEN quantity ELSE -quantity END) as qty")
+                ->value('qty');
+            if ((float) $inStock > 0) {
+                return (float) $lot->price;
+            }
+        }
+
+        return null;
+    }
 }

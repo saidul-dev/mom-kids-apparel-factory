@@ -74,12 +74,15 @@ class ProductSkuAndPhotosTest extends TestCase
     public function test_barcode_is_generated_unless_one_is_given(): void
     {
         $this->post(route('products.store'), $this->payload())->assertSessionHasNoErrors();
-        $this->post(route('products.store'), $this->payload(['name' => 'Baby Romper', 'barcode' => '8901234567890']))->assertSessionHasNoErrors();
+        // A supplier's own barcode can be kept on fabric; garments are labelled by lot.
+        $this->post(route('products.store'), $this->payload(['name' => 'Silk Fabric', 'type' => 'raw_material', 'material_kind' => 'fabric', 'barcode' => '8901234567890']))->assertSessionHasNoErrors();
+        $this->post(route('products.store'), $this->payload(['name' => 'Baby Romper', 'barcode' => '8901234567891']))->assertSessionHasNoErrors();
 
-        [$auto, $given] = Product::orderBy('id')->get()->all();
+        [$auto, $given, $garment] = Product::orderBy('id')->get()->all();
         $this->assertSame(Product::internalBarcode('20', $auto->id), $auto->barcode);
         $this->assertMatchesRegularExpression('/^20\d{11}$/', $auto->barcode);
         $this->assertSame('8901234567890', $given->barcode);
+        $this->assertSame(Product::internalBarcode('20', $garment->id), $garment->barcode);
     }
 
     public function test_editing_keeps_the_generated_sku(): void

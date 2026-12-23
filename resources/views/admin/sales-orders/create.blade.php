@@ -24,7 +24,7 @@
             {{ __('Pick the Factory or Outlet this order ships from.') }}
         </div>
     @else
-        <div x-data="saleCart(@js(['itemOptions' => $itemOptions, 'discount' => old('discount')]))">
+        <div x-data="saleCart(@js(['itemOptions' => $itemOptions, 'discount' => old('discount'), 'lookupUrl' => route('sales-orders.lot-lookup', ['site_id' => $site->id])]))">
             <form method="POST" action="{{ route('sales-orders.store') }}">
                 @csrf
                 <input type="hidden" name="site_id" value="{{ $site->id }}">
@@ -51,12 +51,25 @@
                     </div>
                 </div>
 
-                <!-- Item picker -->
+                <!-- Scan / type a lot no -->
                 <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 mb-4">
-                    <x-input-label :value="__('Add Item')" />
+                    <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+                    <div>
+                    <x-input-label for="scan" :value="__('Scan or type a lot no')" />
+                    <div class="mt-1 flex max-w-md gap-2">
+                        <input id="scan" type="text" x-model="scanCode" @keydown.enter.prevent="scan()" autofocus autocomplete="off"
+                               placeholder="{{ __('e.g. P-001-01-16') }}"
+                               class="block w-full rounded-lg border-accent-300 font-mono text-sm uppercase focus:border-accent-500 focus:ring-accent-500">
+                        <button type="button" @click="scan()" class="shrink-0 rounded-lg bg-accent-600 px-4 text-sm font-semibold text-white hover:bg-accent-700">{{ __('Scan') }}</button>
+                    </div>
+                    <p class="mt-1 text-xs text-rose-600" x-show="scanError" x-text="scanError" x-cloak></p>
+                    <p class="mt-1 text-xs text-slate-400" x-show="!scanError">{{ __('Scanning the same lot again adds one more piece.') }}</p>
+                    </div>
+                    <div>
+                    <x-input-label :value="__('Or pick a lot')" />
                     <div class="relative mt-1 max-w-md" @click.outside="open = false">
                         <input type="text" x-model="query" @focus="open = true"
-                               placeholder="{{ __('Search a product or variant…') }}"
+                               placeholder="{{ __('Search lot no or item…') }}"
                                class="block w-full rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
                         <div x-show="open" x-cloak x-transition
                              class="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto rounded-xl bg-white py-1.5 shadow-lg ring-1 ring-slate-200">
@@ -70,6 +83,8 @@
                             </template>
                             <div x-show="filtered.length === 0" class="px-4 py-2 text-sm text-slate-400">{{ __('No matching items.') }}</div>
                         </div>
+                    </div>
+                    </div>
                     </div>
                     <x-input-error class="mt-2" :messages="$errors->get('items')" />
                 </div>
@@ -106,6 +121,9 @@
                                         <input type="number" step="0.01" min="0"
                                                :name="'items[' + i + '][unit_price]'" x-model.number="item.unit_price"
                                                class="w-28 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500" placeholder="0.00" required>
+                                        <span class="mt-0.5 block text-[11px]" x-show="item.cost > 0"
+                                              :class="Number(item.unit_price) < item.cost ? 'font-semibold text-rose-600' : 'text-slate-400'"
+                                              x-text="'{{ __('Cost') }}: ' + Number(item.cost).toFixed(2)"></span>
                                     </td>
                                     <td class="px-5 py-3 text-right font-semibold text-slate-800"
                                         x-text="((Number(item.quantity) || 0) * (Number(item.unit_price) || 0)).toFixed(2)"></td>

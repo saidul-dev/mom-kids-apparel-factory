@@ -22,7 +22,7 @@
                 <x-input-label for="item" :value="__('Product / Variant')" />
                 <div class="mt-1">
                     <x-searchable-select name="item" :options="$items" :selected="$selectedItem ?: null"
-                                          placeholder="{{ __('Search a product or variant…') }}" :auto-submit="true" />
+                                          placeholder="{{ __('Search lot no or item…') }}" :auto-submit="true" />
                 </div>
             </div>
             @endif

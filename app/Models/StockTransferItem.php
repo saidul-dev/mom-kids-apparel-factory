@@ -11,6 +11,7 @@ class StockTransferItem extends Model
         'stock_transfer_id',
         'product_id',
         'product_variant_id',
+        'lot_id',
         'quantity',
         'unit_cost',
         'batch_no',
@@ -37,5 +38,10 @@ class StockTransferItem extends Model
     public function productVariant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class);
+    }
+
+    public function lot(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Lot::class);
     }
 }

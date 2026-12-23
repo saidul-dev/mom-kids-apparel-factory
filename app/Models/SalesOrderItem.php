@@ -11,6 +11,7 @@ class SalesOrderItem extends Model
         'sales_order_id',
         'product_id',
         'product_variant_id',
+        'lot_id',
         'quantity',
         'unit_price',
         'line_total',
@@ -37,5 +38,10 @@ class SalesOrderItem extends Model
     public function productVariant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class);
+    }
+
+    public function lot(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Lot::class);
     }
 }

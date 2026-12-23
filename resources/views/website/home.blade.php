@@ -115,7 +115,9 @@
                         <div class="p-5">
                             <h3 class="font-bold text-brand-950">{{ $product->name }}</h3>
                             <p class="mt-2 text-sm text-slate-500">{{ $product->description ? Str::limit($product->description, 90) : __('Available now — ask us for details.') }}</p>
-                            <p class="mt-3 font-semibold text-accent-600">{{ number_format($product->selling_price, 2) }}</p>
+                            @if (($price = $product->displayPrice()) !== null)
+                            <p class="mt-3 font-semibold text-accent-600">{{ number_format($price, 2) }}</p>
+                            @endif
                         </div>
                     </div>
                 @endforeach
@@ -181,7 +183,9 @@
                             </div>
                             <div class="p-4">
                                 <p class="font-semibold text-brand-950 truncate">{{ $product->name }}</p>
-                                <p class="mt-1 text-sm text-accent-600 font-bold">{{ number_format($product->selling_price, 2) }}</p>
+                                @if (($price = $product->displayPrice()) !== null)
+                                <p class="mt-1 text-sm text-accent-600 font-bold">{{ number_format($price, 2) }}</p>
+                                @endif
                             </div>
                         </div>
                     @endforeach

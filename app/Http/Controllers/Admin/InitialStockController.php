@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\ResolvesStockItems;
 use App\Http\Controllers\Controller;
+use App\Models\Lot;
 use App\Models\Product;
 use App\Models\Site;
 use App\Models\StockMovement;
@@ -48,7 +49,7 @@ class InitialStockController extends Controller implements HasMiddleware
         if ($site) {
             $garments = $this->garments($site->id);
             $materialOptions = $this->stockItemOptions($site->id, false, 'raw_material');
-            $recent = StockMovement::with(['product.stockUnit', 'productVariant'])
+            $recent = StockMovement::with(['product.stockUnit', 'productVariant', 'lot'])
                 ->where('site_id', $site->id)
                 ->where('type', 'initial_stock')
                 ->latest('id')
@@ -72,6 +73,7 @@ class InitialStockController extends Controller implements HasMiddleware
             'sizes.*.variant_id' => ['nullable', 'integer'],
             'sizes.*.quantity' => ['nullable', 'numeric', 'min:0'],
             'sizes.*.unit_cost' => ['nullable', 'numeric', 'min:0'],
+            'sizes.*.price' => ['nullable', 'numeric', 'min:0'],
             // Fabric & accessories: any number of rows.
             'materials' => ['nullable', 'array'],
             'materials.*.item' => ['nullable', 'string'],
@@ -88,14 +90,16 @@ class InitialStockController extends Controller implements HasMiddleware
 
         DB::transaction(function () use ($entries, $site, $validated) {
             foreach ($entries as $e) {
+                $lot = $e['lot'] ?? (isset($e['new_lot']) ? Lot::create($e['new_lot']) : null);
+
                 StockMovement::create([
                     'product_id' => $e['product']->id,
                     'product_variant_id' => $e['variant']?->id,
+                    'lot_id' => $lot?->id,
                     'site_id' => $site->id,
                     'type' => 'initial_stock',
                     'quantity' => $e['quantity'],
                     'unit_cost' => $e['unit_cost'],
-                    'batch_no' => $e['lot_no'] ?? null,
                     'note' => 'Opening quantity',
                     'moved_at' => $validated['moved_at'],
                     'created_by' => Auth::id(),
@@ -154,6 +158,13 @@ class InitialStockController extends Controller implements HasMiddleware
             throw ValidationException::withMessages(['product_id' => 'Pick the garment.']);
         }
 
+        // Typed lot no, or the item's next one (P-001-03). A lot no belongs
+        // to one item — the bundle label must not point at two.
+        $baseNo = filled($validated['lot_no'] ?? null) ? trim($validated['lot_no']) : Lot::nextBaseNo($product);
+        if (Lot::where('base_no', $baseNo)->where('product_id', '!=', $product->id)->exists()) {
+            throw ValidationException::withMessages(['lot_no' => "Lot {$baseNo} belongs to another item."]);
+        }
+
         $entries = [];
         foreach ($validated['sizes'] ?? [] as $i => $row) {
             $quantity = (float) ($row['quantity'] ?? 0);
@@ -169,7 +180,15 @@ class InitialStockController extends Controller implements HasMiddleware
                 }
             }
 
-            if ((float) ($row['unit_cost'] ?? 0) <= 0) {
+            // A lot no already used for this size adds to that lot, at its
+            // cost; a new one needs a cost of its own.
+            $lotNo = Lot::numberFor($baseNo, $variant);
+            $lot = Lot::where('lot_no', $lotNo)->first();
+            if ($lot && ($lot->product_id !== $product->id || $lot->product_variant_id !== $variant?->id)) {
+                throw ValidationException::withMessages(['lot_no' => "Lot {$lotNo} belongs to another item or size."]);
+            }
+
+            if (! $lot && (float) ($row['unit_cost'] ?? 0) <= 0) {
                 throw ValidationException::withMessages(["sizes.{$i}.unit_cost" => 'Enter the cost per piece.']);
             }
 
@@ -177,8 +196,17 @@ class InitialStockController extends Controller implements HasMiddleware
                 'product' => $product,
                 'variant' => $variant,
                 'quantity' => $quantity,
-                'unit_cost' => (float) $row['unit_cost'],
-                'lot_no' => filled($validated['lot_no'] ?? null) ? trim($validated['lot_no']) : null,
+                'unit_cost' => $lot ? (float) $lot->unit_cost : (float) $row['unit_cost'],
+                'lot' => $lot,
+                'new_lot' => $lot ? null : [
+                    'lot_no' => $lotNo,
+                    'base_no' => $baseNo,
+                    'product_id' => $product->id,
+                    'product_variant_id' => $variant?->id,
+                    'source' => 'opening',
+                    'unit_cost' => (float) $row['unit_cost'],
+                    'price' => filled($row['price'] ?? null) ? (float) $row['price'] : null,
+                ],
             ];
         }
 

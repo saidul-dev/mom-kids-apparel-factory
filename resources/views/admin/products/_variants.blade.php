@@ -1,7 +1,7 @@
 {{-- Variant builder. Shown only when "Has variants" is checked. --}}
 <div class="mt-6 border-t border-slate-100 pt-6" x-show="hasVariants" x-cloak>
     <h4 class="font-semibold text-brand-900">{{ __('Variants') }}</h4>
-    <p class="text-xs text-slate-400 mb-4">{{ __('Tick the sizes it comes in — a row appears for each. Each variant has its own price, SKU and barcode.') }}</p>
+    <p class="text-xs text-slate-400 mb-4">{{ __('Tick the sizes it comes in — a row appears for each. Price, cost and stock are kept per lot.') }}</p>
 
     @if ($attributes->isEmpty())
         <p class="text-sm text-amber-600">{{ __('No attributes yet —') }} <a href="{{ route('attributes.index') }}" class="underline font-semibold">{{ __('create attributes first') }}</a>.</p>
@@ -31,47 +31,22 @@
             <table class="min-w-full text-sm">
                 <thead class="text-left text-xs font-semibold uppercase text-slate-500">
                     <tr>
-                        <th class="py-2 pr-3">{{ __('Variant') }}</th>
-                        <th class="py-2 pr-3">{{ __('SKU') }}</th>
-                        <th class="py-2 pr-3">{{ __('Barcode') }}</th>
-                        <th class="py-2 pr-3">{{ __('Selling Price') }}</th>
-                        <th class="py-2 pr-3">{{ __('Cost') }}</th>
-                        <th class="py-2 pr-3">{{ ($product ?? null) ? __('Stock') : __('Qty') }}</th>
+                        <th class="py-2 pr-3">{{ __('Size') }}</th>
+                        <th class="py-2 pr-3">{{ __('Code') }}</th>
                         <th class="py-2 pr-3">{{ __('Active') }}</th>
                     </tr>
                 </thead>
                 <tbody>
+                    {{-- Price, cost and stock live on each lot — see Lots / Opening Quantity. --}}
                     <template x-for="(variant, i) in variants" :key="variant.key">
                         <tr class="border-t border-slate-100">
                             <td class="py-2 pr-3 font-medium text-brand-900" x-text="variant.label"></td>
-                            <td class="py-2 pr-3">
+                            <td class="py-2 pr-3 font-mono text-xs text-slate-500">
                                 <input type="hidden" :name="'variants[' + i + '][id]'" :value="variant.id || ''">
                                 <template x-for="(valueId, attrId) in variant.values" :key="attrId">
                                     <input type="hidden" :name="'variants[' + i + '][values][' + attrId + ']'" :value="valueId">
                                 </template>
-                                <input type="text" :name="'variants[' + i + '][sku]'" x-model="variant.sku" placeholder="{{ __('auto') }}"
-                                       class="block w-32 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
-                            </td>
-                            <td class="py-2 pr-3">
-                                <input type="text" :name="'variants[' + i + '][barcode]'" x-model="variant.barcode" placeholder="{{ __('auto') }}"
-                                       class="block w-32 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
-                            </td>
-                            <td class="py-2 pr-3">
-                                <input type="number" step="0.01" min="0" :name="'variants[' + i + '][selling_price]'" x-model="variant.selling_price" :placeholder="$root.querySelector('#selling_price')?.value || ''"
-                                       class="block w-24 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
-                            </td>
-                            <td class="py-2 pr-3">
-                                <input type="number" step="0.01" min="0" :name="'variants[' + i + '][estimated_cost]'" x-model="variant.estimated_cost"
-                                       :readonly="variant.has_cost_history"
-                                       :class="variant.has_cost_history ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''"
-                                       :title="variant.has_cost_history ? '{{ __('Auto-calculated from stock movement history — correct it via Stock Adjustment.') }}' : ''"
-                                       class="block w-24 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
-                            </td>
-                            <td class="py-2 pr-3">
-                                <input type="hidden" :name="'variants[' + i + '][stock_original]'" :value="variant.stock_original">
-                                <input type="number" step="any" min="0" inputmode="decimal" placeholder="0"
-                                       :name="'variants[' + i + '][stock_quantity]'" x-model="variant.stock_quantity"
-                                       class="block w-20 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
+                                <span x-text="variant.sku || '{{ __('auto') }}'"></span>
                             </td>
                             <td class="py-2 pr-3">
                                 <input type="hidden" :name="'variants[' + i + '][status]'" :value="variant.status ? '1' : '0'">

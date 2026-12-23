@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\DB;
 
@@ -59,6 +60,12 @@ class ProductionOrder extends Model
         'completed_at' => 'date',
         'wastage_value' => 'decimal:2',
     ];
+
+    /** The lot its finished pieces go into (same number as the order). */
+    public function lot(): HasOne
+    {
+        return $this->hasOne(Lot::class);
+    }
 
     public function cutting(): BelongsTo
     {

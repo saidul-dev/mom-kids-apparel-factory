@@ -47,6 +47,7 @@ class StockMovement extends Model
     protected $fillable = [
         'product_id',
         'product_variant_id',
+        'lot_id',
         'site_id',
         'type',
         'reason',
@@ -74,6 +75,13 @@ class StockMovement extends Model
         static::creating(function (StockMovement $movement) {
             $movement->direction = self::TYPES[$movement->type]
                 ?? throw new \InvalidArgumentException("Unknown stock movement type [{$movement->type}].");
+
+            // Garment stock is counted per lot — a garment movement with no
+            // lot would make the lot balances and lot costs stop adding up.
+            if ($movement->lot_id === null
+                && Product::whereKey($movement->product_id)->value('type') === 'finished_good') {
+                throw new \InvalidArgumentException('A garment stock movement must name its lot.');
+            }
         });
 
         static::created(function (StockMovement $movement) {
@@ -135,6 +143,11 @@ class StockMovement extends Model
     public function productVariant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class);
+    }
+
+    public function lot(): BelongsTo
+    {
+        return $this->belongsTo(Lot::class);
     }
 
     public function site(): BelongsTo
