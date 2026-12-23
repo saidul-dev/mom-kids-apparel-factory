@@ -284,7 +284,7 @@
                     <span class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full {{ $stageColor[$entry->stage]['dot'] }}"></span>
                     <div class="min-w-0 text-sm">
                         <p class="text-slate-700">
-                            <span class="font-semibold {{ $stageColor[$entry->stage]['text'] }}">{{ $qty($entry->quantity) }} pcs</span>
+                            <span class="font-semibold {{ $stageColor[$entry->stage]['text'] }}">{{ $qty($entry->quantity) }} {{ __('pcs') }}</span>
                             {{ __($entry->stage_label) }}
                         </p>
                         <a href="{{ route('production-orders.show', $entry->productionOrder) }}" class="block truncate text-xs text-slate-500 hover:text-brand-700">

@@ -232,7 +232,7 @@
                             <dt class="text-slate-500">{{ __('Sizes') }}</dt>
                             <dd class="mt-1 space-y-1">
                                 <template x-for="row in sizes.filter((r) => Number(r.pcs) > 0)" :key="row.key">
-                                    <div class="flex justify-between"><span class="text-slate-700" x-text="row.label"></span><b x-text="row.pcs + ' pcs'"></b></div>
+                                    <div class="flex justify-between"><span class="text-slate-700" x-text="row.label"></span><b x-text="row.pcs + ' {{ __('pcs') }}'"></b></div>
                                 </template>
                                 <span x-show="!cutSizes" class="text-slate-400">—</span>
                             </dd>
@@ -250,7 +250,7 @@
                         </div>
                         <div class="flex items-center justify-between px-5 py-3">
                             <dt class="text-slate-500">{{ __('Total pieces') }}</dt>
-                            <dd class="text-xl font-bold text-brand-900" x-text="totalPcs + ' pcs'"></dd>
+                            <dd class="text-xl font-bold text-brand-900" x-text="totalPcs + ' {{ __('pcs') }}'"></dd>
                         </div>
                     </dl>
                     <div class="border-t border-slate-100 p-5 max-lg:hidden">

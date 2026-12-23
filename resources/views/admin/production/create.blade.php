@@ -208,7 +208,7 @@
                             </div>
                             <div class="flex items-center justify-between gap-3 px-5 py-3">
                                 <dt class="text-slate-500">{{ __('Pieces cut') }}</dt>
-                                <dd class="text-xl font-bold text-brand-900" x-text="(Number(cut) || 0) + ' pcs'"></dd>
+                                <dd class="text-xl font-bold text-brand-900" x-text="(Number(cut) || 0) + ' {{ __('pcs') }}'"></dd>
                             </div>
                             <template x-if="cut > 0 && items.length === 1 && Number(items[0].quantity) > 0">
                                 <div class="flex items-center justify-between gap-3 px-5 py-3">
