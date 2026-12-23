@@ -347,4 +347,34 @@ class CuttingTest extends TestCase
     {
         $this->get(route('production-orders.index'))->assertOk()->assertSee('href="'.route('cuttings.index').'"', false);
     }
+
+    public function test_costing_starts_with_the_sizes_piece_rates(): void
+    {
+        $this->cut();
+        $small = $this->lot('14-16');
+        $large = $this->lot('16-18-20');
+        \App\Models\PieceRate::create(['product_id' => $this->frock->id, 'stage' => 'sewing', 'rate' => 12]);
+        \App\Models\PieceRate::create(['product_id' => $this->frock->id, 'product_variant_id' => $large->product_variant_id, 'stage' => 'sewing', 'rate' => 15]);
+        \App\Models\PieceRate::create(['product_id' => $this->frock->id, 'stage' => 'finishing', 'rate' => 2]);
+
+        // How a line looks inside the page's costingForm(...) data.
+        $line = fn (string $name, $amount) => trim(substr((string) \Illuminate\Support\Js::from(['name' => $name, 'amount' => $amount]), 12, -2), '{}');
+
+        // Sewing and finishing come in at this size's rates.
+        $this->get(route('production-orders.costing.edit', $large))->assertOk()
+            ->assertSee($line('Sewing (Silai)', 15), false)
+            ->assertSee($line('Finishing / Iron', 2), false)
+            ->assertDontSee($line('Poly / Packing', 0), false);
+        $this->get(route('production-orders.costing.edit', $small))->assertOk()
+            ->assertSee($line('Sewing (Silai)', 12), false);
+
+        // A saved costing keeps what was typed; a missing sewing line is added.
+        $this->put(route('production-orders.costing.update', $small), ['lines' => [
+            ['name' => 'Fabric', 'amount' => 200], ['name' => 'Sewing (Silai)', 'amount' => 13],
+        ]])->assertSessionHasNoErrors();
+        $this->get(route('production-orders.costing.edit', $small))->assertOk()
+            ->assertSee($line('Sewing (Silai)', 13), false)
+            ->assertDontSee($line('Sewing (Silai)', 12), false)
+            ->assertSee($line('Finishing / Iron', 2), false);
+    }
 }

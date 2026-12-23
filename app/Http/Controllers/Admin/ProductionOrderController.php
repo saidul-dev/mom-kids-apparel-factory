@@ -225,7 +225,10 @@ class ProductionOrderController extends Controller implements HasMiddleware
         $workers = $productionOrder->isOpen()
             ? Employee::pieceRateWorkers($productionOrder->site_id)->orderBy('name')->get(['id', 'name'])
             : collect();
-        $pieceRates = PieceRate::where('product_id', $productionOrder->product_id)->pluck('rate', 'stage');
+        // This size's rate at each stage (or the item's, where the size has none).
+        $pieceRates = collect(PieceRate::STAGES)->mapWithKeys(fn ($stage) => [
+            $stage => PieceRate::rateFor($productionOrder->product_id, $productionOrder->product_variant_id, $stage),
+        ])->filter(fn ($rate) => $rate !== null);
 
         return view('admin.production.show', [
             'order' => $productionOrder,
@@ -445,7 +448,7 @@ class ProductionOrderController extends Controller implements HasMiddleware
             throw ValidationException::withMessages(['workers' => ProductionOrder::STAGES[$stage].' is not paid by the piece.']);
         }
 
-        $rate = PieceRate::where('product_id', $order->product_id)->where('stage', $stage)->value('rate');
+        $rate = PieceRate::rateFor($order->product_id, $order->product_variant_id, $stage);
         if ($rate === null) {
             throw ValidationException::withMessages([
                 'workers' => "Set the piece rate for {$order->product->name} — ".ProductionOrder::STAGES[$stage].' first (HRM → Piece Rates).',

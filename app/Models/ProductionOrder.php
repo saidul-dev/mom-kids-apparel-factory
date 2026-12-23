@@ -32,6 +32,13 @@ class ProductionOrder extends Model
         'packing' => 'Blister / Poly',
     ];
 
+    /** The costing line each piece-rate stage's labour goes on. */
+    public const PIECE_RATE_COST_LINES = [
+        'sewing' => 'Sewing (Silai)',
+        'finishing' => 'Finishing / Iron',
+        'packing' => 'Poly / Packing',
+    ];
+
     /**
      * The stage whose output goes into finished-goods stock.
      */
@@ -291,5 +298,22 @@ class ProductionOrder extends Model
     public function isOpen(): bool
     {
         return $this->status === 'in_progress';
+    }
+
+    /**
+     * This size's piece rates as costing lines ([name => rate]), so the
+     * costing starts with the labour already priced (HRM → Piece Rates).
+     */
+    public function pieceRateCostLines(): array
+    {
+        $lines = [];
+        foreach (self::PIECE_RATE_COST_LINES as $stage => $name) {
+            $rate = PieceRate::rateFor($this->product_id, $this->product_variant_id, $stage);
+            if ($rate !== null) {
+                $lines[$name] = $rate;
+            }
+        }
+
+        return $lines;
     }
 }

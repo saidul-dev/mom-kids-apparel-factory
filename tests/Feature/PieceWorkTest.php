@@ -181,4 +181,55 @@ class PieceWorkTest extends TestCase
             ->assertSee('3,600.00')
             ->assertSee('3,800.00');
     }
+
+    public function test_a_size_can_have_its_own_rate_and_others_fall_back_to_the_item_rate(): void
+    {
+        $size = \App\Models\Attribute::create(['name' => 'Size']);
+        $sized = Product::create([
+            'name' => 'Panjabi', 'sku' => 'P-001', 'type' => 'finished_good', 'category_id' => $this->frock->category_id,
+            'stock_unit_id' => $this->frock->stock_unit_id, 'estimated_cost' => 0, 'selling_price' => 0, 'status' => true, 'has_variants' => true,
+        ]);
+        $variants = [];
+        foreach (['14-16', '16-18-20'] as $label) {
+            $value = $size->values()->create(['value' => $label]);
+            $variants[$label] = $sized->variants()->create(['sku' => "P-001-{$label}", 'selling_price' => 0, 'status' => true]);
+            $variants[$label]->attributeValues()->attach($value->id, ['attribute_id' => $size->id]);
+        }
+
+        // Sewing: 12 for every size, 15 for the big one.
+        $this->put(route('piece-rates.update'), [
+            'rates' => [$sized->id => ['sewing' => 12]],
+            'size_rates' => [$variants['16-18-20']->id => ['sewing' => 15], $variants['14-16']->id => ['sewing' => '']],
+        ])->assertSessionHasNoErrors();
+
+        $this->assertEquals(12, PieceRate::rateFor($sized->id, $variants['14-16']->id, 'sewing'));
+        $this->assertEquals(15, PieceRate::rateFor($sized->id, $variants['16-18-20']->id, 'sewing'));
+        $this->assertNull(PieceRate::rateFor($sized->id, $variants['14-16']->id, 'finishing'));
+
+        // The chart lists each size under its item, showing its own rate.
+        $this->get(route('piece-rates.index'))->assertOk()
+            ->assertSee('16-18-20')
+            ->assertSee('name="size_rates['.$variants['16-18-20']->id.'][sewing]"', false)
+            ->assertSee('value="15.00"', false);
+
+        // Work on each size is paid at that size's rate.
+        foreach ($variants as $label => $variant) {
+            $this->post(route('production-orders.store'), [
+                'site_id' => $this->factory->id, 'item' => "variant-{$variant->id}", 'start_date' => '2026-10-02', 'cut_quantity' => 50,
+                'fabrics' => [['item' => 'product-'.Product::where('sku', 'FAB-1')->value('id'), 'quantity' => 1]],
+            ])->assertSessionHasNoErrors();
+            $order = ProductionOrder::where('product_variant_id', $variant->id)->sole();
+            $this->post(route('production-orders.stages.store', $order), [
+                'stage' => 'sewing', 'entry_date' => '2026-10-05', 'workers' => [['employee_id' => $this->rahima->id, 'quantity' => 10]],
+            ])->assertSessionHasNoErrors();
+        }
+        $this->assertEquals([120.0, 150.0], ProductionPieceWork::orderBy('id')->pluck('amount')->map(fn ($a) => (float) $a)->all());
+
+        // Clearing the size's own rate sends it back to the item rate.
+        $this->put(route('piece-rates.update'), [
+            'rates' => [$sized->id => ['sewing' => 12]],
+            'size_rates' => [$variants['16-18-20']->id => ['sewing' => '']],
+        ])->assertSessionHasNoErrors();
+        $this->assertEquals(12, PieceRate::rateFor($sized->id, $variants['16-18-20']->id, 'sewing'));
+    }
 }

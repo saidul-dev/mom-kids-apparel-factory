@@ -11,6 +11,17 @@
     $lines = $oldLines !== null
         ? collect($oldLines)->map(fn ($l) => ['name' => $l['name'] ?? '', 'amount' => $l['amount'] ?? ''])->values()
         : $order->costLines->map(fn ($l) => ['name' => $l->name, 'amount' => (float) $l->amount])->values();
+    // Labour comes in at this size's piece rates: a new costing starts with
+    // it, a saved one gets any line it is missing (typed amounts are kept).
+    $rateLines = $locked || $oldLines !== null ? [] : $order->pieceRateCostLines();
+    if ($rateLines && $lines->isEmpty()) {
+        $lines = collect([['name' => $itemNames[0] ?? '', 'amount' => '']]);
+    }
+    foreach ($rateLines as $rateName => $rate) {
+        if (! $lines->contains(fn ($l) => $l['name'] === $rateName)) {
+            $lines->push(['name' => $rateName, 'amount' => $rate]);
+        }
+    }
     $priceNow = $order->lot?->price !== null ? (float) $order->lot->price : '';
 @endphp
 <div x-data="costingForm(@js(['names' => $itemNames, 'pcs' => $pcs, 'lines' => $lines, 'price' => $mine ? old('price', $priceNow) : $priceNow]))">
@@ -114,6 +125,9 @@
                 </div>
             </div>
             <p class="mt-2 text-xs text-slate-400">{{ __('You can change this until the first pieces of this size go to Blister / Poly.') }}</p>
+            @if ($rateLines)
+            <p class="mt-1 text-xs text-slate-400">{{ __('Sewing, finishing and packing come from the piece rates of this size (HRM → Piece Rates).') }}</p>
+            @endif
 
             <div class="mt-4 rounded-xl bg-emerald-50 p-3 ring-1 ring-emerald-200">
                 <label for="price-{{ $order->id }}" class="block text-sm font-semibold text-emerald-900">{{ __('Wholesale price / pc') }}</label>

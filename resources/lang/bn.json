@@ -1967,5 +1967,9 @@
     "Search cutting no, lot no or item": "কাটিং নং, লট নং বা পণ্য খুঁজুন",
     "No cuttings yet.": "এখনো কোনো কাটিং নেই।",
     "All sizes costed": "সব সাইজের কস্টিং হয়েছে",
-    ":done of :all sizes costed": ":all টির মধ্যে :done টি সাইজের কস্টিং হয়েছে"
+    ":done of :all sizes costed": ":all টির মধ্যে :done টি সাইজের কস্টিং হয়েছে",
+    "A size whose rate differs gets its own rate; a blank size is paid at the item's rate.": "কোনো সাইজের রেট আলাদা হলে সেই সাইজে লিখুন; সাইজের ঘর ফাঁকা থাকলে আইটেমের রেট ধরা হবে।",
+    "All sizes": "সব সাইজ",
+    "Blank = item rate": "ফাঁকা = আইটেমের রেট",
+    "Sewing, finishing and packing come from the piece rates of this size (HRM → Piece Rates).": "সেলাই, ফিনিশিং আর প্যাকিংয়ের খরচ এই সাইজের পিস রেট থেকে আসে (এইচআরএম → পিস রেট)।"
 }
