@@ -70,7 +70,9 @@ class CollectionController extends Controller implements HasMiddleware
             'party_id' => ['required', 'integer', 'exists:parties,id'],
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
             'ledger_account_id' => ['required', 'integer', 'exists:ledger_accounts,id'],
-            'amount' => ['required', 'numeric', 'min:0.01'],
+            'amount' => ['required', 'numeric', 'min:0'],
+            // Part of the due let go — charged to Discount Allowed.
+            'waiver' => ['nullable', 'numeric', 'min:0'],
             'collection_date' => ['required', 'date'],
             'reference_no' => ['nullable', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:1000'],
@@ -91,13 +93,29 @@ class CollectionController extends Controller implements HasMiddleware
 
         $account = LedgerAccount::where('group', 'cash_bank')->findOrFail($validated['ledger_account_id']);
 
-        $collection = DB::transaction(function () use ($validated, $party, $project, $account) {
+        $amount = round((float) $validated['amount'], 2);
+        $waiver = round((float) ($validated['waiver'] ?? 0), 2);
+        if ($amount + $waiver <= 0) {
+            throw ValidationException::withMessages(['amount' => 'Enter the amount received.']);
+        }
+        if ($waiver > 0) {
+            // Only what is still due after this payment can be let go.
+            $waivable = max(round($party->receivableBalance() - $amount, 2), 0);
+            if ($waiver - $waivable > 0.004) {
+                throw ValidationException::withMessages([
+                    'waiver' => 'Only '.number_format($waivable, 2).' is left due after this payment — the waiver can\'t be more.',
+                ]);
+            }
+        }
+
+        $collection = DB::transaction(function () use ($validated, $party, $project, $account, $amount, $waiver) {
             $collection = Collection::create([
                 'collection_no' => 'PENDING',
                 'party_id' => $party->id,
                 'project_id' => $project?->id,
                 'ledger_account_id' => $account->id,
-                'amount' => $validated['amount'],
+                'amount' => $amount,
+                'waiver' => $waiver,
                 'collection_date' => $validated['collection_date'],
                 'reference_no' => $validated['reference_no'] ?? null,
                 'note' => $validated['note'] ?? null,
@@ -114,13 +132,15 @@ class CollectionController extends Controller implements HasMiddleware
                 // so Day Book still shows something meaningful instead of
                 // a blank dash.
                 'site_id' => $account->site_id ?? $project?->site_id,
-                'narration' => "Collection from {$party->name} ({$collection->collection_no})",
+                'narration' => "Collection from {$party->name} ({$collection->collection_no})"
+                    .($waiver > 0 ? ', '.number_format($waiver, 2).' waived' : ''),
                 'reference' => $collection,
                 'created_by' => Auth::id(),
-                'lines' => [
-                    ['account' => $account, 'debit' => $validated['amount']],
-                    ['account' => 'accounts_receivable', 'party_id' => $party->id, 'credit' => $validated['amount']],
-                ],
+                'lines' => array_values(array_filter([
+                    $amount > 0 ? ['account' => $account, 'debit' => $amount] : null,
+                    $waiver > 0 ? ['account' => 'discount_allowed', 'debit' => $waiver] : null,
+                    ['account' => 'accounts_receivable', 'party_id' => $party->id, 'credit' => round($amount + $waiver, 2)],
+                ])),
             ]);
 
             return $collection;

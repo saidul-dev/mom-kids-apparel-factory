@@ -64,6 +64,13 @@
         </p>
     </div>
 
+    @if (($waiver ?? 0) > 0)
+    <div class="mt-3 flex items-baseline justify-between gap-4 px-6 text-sm">
+        <span class="text-slate-500">{{ __('Waived (discount allowed)') }}</span>
+        <span class="font-mono font-semibold tabular-nums text-slate-700">{{ number_format($waiver, 2) }}</span>
+    </div>
+    @endif
+
     @if ($note)
     <div class="mt-6 text-sm">
         <p class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{{ __('Particulars') }}</p>

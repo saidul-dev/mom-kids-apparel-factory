@@ -48,7 +48,12 @@
                     <td class="px-5 py-3 text-slate-600">{{ $collection->party->name }}</td>
                     <td class="px-5 py-3 text-slate-600">{{ $collection->account->name }}</td>
                     <td class="px-5 py-3 text-slate-600">{{ $collection->collection_date->format('d M, Y') }}</td>
-                    <td class="px-5 py-3 text-right font-semibold text-slate-800">{{ number_format($collection->amount, 2) }}</td>
+                    <td class="px-5 py-3 text-right font-semibold text-slate-800">
+                        {{ number_format($collection->amount, 2) }}
+                        @if ($collection->waiver > 0)
+                        <span class="block text-xs font-normal text-slate-400">+ {{ number_format($collection->waiver, 2) }} {{ __('waived') }}</span>
+                        @endif
+                    </td>
                     <td class="px-5 py-3 text-right">
                         <a href="{{ route('collections.show', $collection) }}" class="font-semibold text-accent-600 hover:text-accent-800">{{ __('View') }}</a>
                     </td>

@@ -56,7 +56,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                             <x-input-label for="amount" :value="__('Amount')" />
-                            <x-text-input id="amount" name="amount" type="number" step="0.01" min="0.01" class="mt-1 block w-full"
+                            <x-text-input id="amount" name="amount" type="number" step="0.01" min="0" class="mt-1 block w-full"
                                           :value="old('amount')" required />
                             <x-input-error class="mt-2" :messages="$errors->get('amount')" />
                         </div>
@@ -67,6 +67,22 @@
                             <x-input-error class="mt-2" :messages="$errors->get('collection_date')" />
                         </div>
                     </div>
+
+                    @if ($receivable > 0)
+                    <div class="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-100">
+                        <div class="flex flex-wrap items-end justify-between gap-2">
+                            <div>
+                                <x-input-label for="waiver" :value="__('Waiver (optional)')" />
+                                <p class="text-xs text-slate-400">{{ __('Due you are letting go — the customer won\'t owe it any more.') }}</p>
+                            </div>
+                            <button type="button" id="waiveRest"
+                                    class="rounded-lg px-3 py-1.5 text-xs font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-50">{{ __('Waive the rest') }}</button>
+                        </div>
+                        <x-text-input id="waiver" name="waiver" type="number" step="0.01" min="0" class="mt-2 block w-full sm:w-1/2"
+                                      :value="old('waiver')" placeholder="0.00" />
+                        <x-input-error class="mt-2" :messages="$errors->get('waiver')" />
+                    </div>
+                    @endif
 
                     <div>
                         <x-input-label for="reference_no" :value="__('Reference No. (optional)')" />
@@ -118,6 +134,10 @@
                         </div>
                         @endif
 
+                        <div id="waiverPreviewRow" class="mt-4 hidden items-center justify-between text-sm">
+                            <span class="text-slate-500">{{ __('Waived') }}</span>
+                            <span id="waiverPreview" class="font-semibold text-slate-700">0.00</span>
+                        </div>
                         <div class="mt-4 flex items-center justify-between border-t border-slate-100 pt-4 text-sm">
                             <span class="text-slate-500">{{ __('Balance after') }}</span>
                             <span id="balanceAfterPreview" class="font-bold text-slate-800">{{ number_format($receivable, 2) }}</span>
@@ -136,14 +156,24 @@
                 var receivable = {{ (float) $receivable }};
                 var amountInput = document.getElementById('amount');
                 var preview = document.getElementById('balanceAfterPreview');
+                var waiverInput = document.getElementById('waiver');
+                var waiverRow = document.getElementById('waiverPreviewRow');
+                var waiverPreview = document.getElementById('waiverPreview');
 
                 function formatAmount(n) {
                     return new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
                 }
 
                 function updatePreview() {
-                    var amount = parseFloat(amountInput.value) || 0;
+                    var paid = parseFloat(amountInput.value) || 0;
+                    var waived = waiverInput ? (parseFloat(waiverInput.value) || 0) : 0;
+                    var amount = paid + waived;
                     var after = receivable - amount;
+                    if (waiverRow) {
+                        waiverRow.classList.toggle('hidden', waived <= 0);
+                        waiverRow.classList.toggle('flex', waived > 0);
+                        waiverPreview.textContent = formatAmount(waived);
+                    }
                     preview.textContent = formatAmount(after);
                     preview.classList.toggle('text-emerald-600', after <= 0 && amount > 0);
                     preview.classList.toggle('text-amber-600', after > 0);
@@ -151,6 +181,14 @@
                 }
 
                 amountInput.addEventListener('input', updatePreview);
+                if (waiverInput) {
+                    waiverInput.addEventListener('input', updatePreview);
+                    document.getElementById('waiveRest').addEventListener('click', function () {
+                        var rest = receivable - (parseFloat(amountInput.value) || 0);
+                        waiverInput.value = rest > 0 ? rest.toFixed(2) : '';
+                        updatePreview();
+                    });
+                }
 
                 document.querySelectorAll('[data-quick-amount]').forEach(function (btn) {
                     btn.addEventListener('click', function () {

@@ -103,6 +103,12 @@
                 <span class="text-[11px] font-semibold uppercase tracking-wide" style="color:{{ $palette['ink'] }}">{{ __('Amount') }}</span>
                 <div class="mt-1 font-mono text-3xl font-black tabular-nums" style="color:{{ $palette['ink'] }}">{{ number_format($amount, 2) }}</div>
                 <p class="mt-3 border-t border-slate-100 pt-3 text-xs italic text-slate-500">{{ $amountInWords }}</p>
+                @if (($waiver ?? 0) > 0)
+                <div class="mt-3 flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                    <span class="text-slate-500">{{ __('Waived') }}</span>
+                    <span class="font-semibold text-slate-700">{{ number_format($waiver, 2) }}</span>
+                </div>
+                @endif
             </div>
             <div class="border-t border-slate-100 p-5" style="background:{{ $palette['soft'] }}">
                 <span class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">{{ $balanceLabel }}</span>

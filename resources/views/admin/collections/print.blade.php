@@ -30,6 +30,7 @@
         'accountLabel' => __('Received Into'),
         'account' => $collection->account,
         'amount' => $collection->amount,
+        'waiver' => (float) $collection->waiver,
         'referenceNo' => $collection->reference_no,
         'note' => $collection->note,
         'preparedByLabel' => __('Received By'),

@@ -15,6 +15,7 @@
         'accountLabel' => __('Received Into'),
         'account' => $collection->account,
         'amount' => $collection->amount,
+        'waiver' => (float) $collection->waiver,
         'currencyLabel' => \App\Models\CompanySetting::current()->currency_label,
         'date' => $collection->collection_date,
         'referenceNo' => $collection->reference_no,

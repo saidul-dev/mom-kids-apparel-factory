@@ -14,6 +14,7 @@ class Collection extends Model
         'project_id',
         'ledger_account_id',
         'amount',
+        'waiver',
         'collection_date',
         'reference_no',
         'note',
@@ -22,6 +23,7 @@ class Collection extends Model
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'waiver' => 'decimal:2',
         'collection_date' => 'date',
     ];
 
