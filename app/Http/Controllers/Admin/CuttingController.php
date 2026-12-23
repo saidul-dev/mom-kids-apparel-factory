@@ -105,6 +105,7 @@ class CuttingController extends Controller implements HasMiddleware
             'products' => $products,
             'sizeValues' => $sizeValues,
             'fabricOptions' => $fabricOptions,
+            'nextCuttingNo' => Cutting::nextNumber(),
         ]);
     }
 
@@ -158,8 +159,11 @@ class CuttingController extends Controller implements HasMiddleware
         $cutting = DB::transaction(function () use ($validated, $product, $rows, $site, $fabrics, $images) {
             $sizes = $this->resolveSizes($product, $rows);
 
+            // The cutting is CUT-000001; its size lots are numbered from the
+            // item's code, e.g. P-001-01-14-16.
+            $baseNo = Lot::nextBaseNo($product);
             $cutting = Cutting::create([
-                'cutting_no' => Lot::nextBaseNo($product),
+                'cutting_no' => Cutting::nextNumber(),
                 'site_id' => $site->id,
                 'product_id' => $product->id,
                 'cutting_date' => $validated['cutting_date'],
@@ -213,7 +217,7 @@ class CuttingController extends Controller implements HasMiddleware
             $totalPcs = array_sum(array_column($sizes, 'pcs'));
             $allocated = [];
             foreach ($sizes as $s => $size) {
-                $lotNo = Lot::numberFor($cutting->cutting_no, $size['variant']);
+                $lotNo = Lot::numberFor($baseNo, $size['variant']);
                 $order = ProductionOrder::create([
                     'production_no' => $lotNo,
                     'cutting_id' => $cutting->id,
@@ -229,7 +233,7 @@ class CuttingController extends Controller implements HasMiddleware
                 // price are filled in at costing.
                 Lot::create([
                     'lot_no' => $lotNo,
-                    'base_no' => $cutting->cutting_no,
+                    'base_no' => $baseNo,
                     'product_id' => $product->id,
                     'product_variant_id' => $size['variant']?->id,
                     'production_order_id' => $order->id,
@@ -276,6 +280,7 @@ class CuttingController extends Controller implements HasMiddleware
             'fabrics.product.stockUnit', 'fabrics.productVariant.attributeValues',
             'productionOrders.productVariant.attributeValues',
             'productionOrders.costLines',
+            'productionOrders.lot',
         ]);
 
         $orders = $cutting->productionOrders
@@ -307,6 +312,8 @@ class CuttingController extends Controller implements HasMiddleware
             'lots' => $lots,
             'totalPcs' => $lots->sum(fn ($l) => $l['totals']['cutting']),
             'seesCost' => $request->user()->can('production.approve'),
+            // For each size's costing drawer.
+            'itemNames' => ProductionCostLine::itemNames(),
         ]);
     }
 

@@ -115,7 +115,7 @@ class CuttingTest extends TestCase
         $this->cut()->assertRedirect()->assertSessionHasNoErrors();
 
         $cutting = Cutting::with('fabrics', 'productionOrders')->sole();
-        $this->assertSame('FRK-01', $cutting->cutting_no);
+        $this->assertSame('CUT-000001', $cutting->cutting_no);
         $this->assertCount(2, $cutting->productionOrders);
         $this->assertNotNull($cutting->fabrics->firstWhere('product_id', $this->cotton->id)->image_path);
         Storage::disk('public')->assertExists($cutting->fabrics->first()->image_path);
@@ -144,7 +144,7 @@ class CuttingTest extends TestCase
         $this->cut()->assertSessionHasNoErrors();
         $this->cut()->assertSessionHasNoErrors();
 
-        $this->assertSame(['FRK-01', 'FRK-02'], Cutting::orderBy('id')->pluck('cutting_no')->all());
+        $this->assertSame(['CUT-000001', 'CUT-000002'], Cutting::orderBy('id')->pluck('cutting_no')->all());
         $this->assertTrue(Lot::where('lot_no', 'FRK-02-14-16')->exists());
     }
 
@@ -277,7 +277,7 @@ class CuttingTest extends TestCase
         $cutting = Cutting::sole();
 
         $this->get(route('cuttings.create', ['site_id' => $this->factory->id]))->assertOk()->assertSee('Cotton Fabric');
-        $this->get(route('cuttings.show', $cutting))->assertOk()->assertSee('FRK-01')->assertSee('16-18-20')->assertSee('No costing yet')
+        $this->get(route('cuttings.show', $cutting))->assertOk()->assertSee('CUT-000001')->assertSee('16-18-20')->assertSee('No costing yet')
             // Each size shows the lot no it is sold by.
             ->assertSee('FRK-01-14-16')->assertSee('FRK-01-16-18-20')->assertSee('Lot no');
         $this->get(route('production-orders.costing.edit', $this->lot('14-16')))->assertOk()->assertSee('False Fabric');
@@ -287,5 +287,32 @@ class CuttingTest extends TestCase
         $this->actingAs($supervisor);
         $this->get(route('cuttings.show', $cutting))->assertOk()->assertDontSee('No costing yet');
         $this->get(route('production-orders.costing.edit', $this->lot('14-16')))->assertForbidden();
+    }
+
+    public function test_each_size_costing_opens_in_a_drawer_on_the_cutting_page(): void
+    {
+        $this->cut();
+        $cutting = Cutting::sole();
+        $small = $this->lot('14-16');
+        $large = $this->lot('16-18-20');
+
+        $html = $this->get(route('cuttings.show', $cutting))->assertOk()->getContent();
+        foreach ([$small, $large] as $order) {
+            $this->assertStringContainsString('action="'.route('production-orders.costing.update', $order).'"', $html);
+            $this->assertStringContainsString('costing = '.$order->id, $html);
+        }
+        $this->assertStringContainsString('costing: null', $html);
+
+        // Saved from the drawer: back on the cutting page, drawer closed.
+        $this->from(route('cuttings.show', $cutting))
+            ->put(route('production-orders.costing.update', $large), ['_costing' => $large->id, 'lines' => [['name' => 'Fabric', 'amount' => 260]], 'price' => 400])
+            ->assertRedirect(route('cuttings.show', $cutting));
+        $this->assertEquals(260, $large->fresh()->costPerPiece());
+
+        // A mistake reopens that size's drawer with what was typed.
+        $this->from(route('cuttings.show', $cutting))
+            ->put(route('production-orders.costing.update', $small), ['_costing' => $small->id, 'lines' => [['name' => 'Fabric', 'amount' => 'abc']]])
+            ->assertRedirect(route('cuttings.show', $cutting));
+        $this->get(route('cuttings.show', $cutting))->assertOk()->assertSee('costing: '.$small->id, false);
     }
 }
