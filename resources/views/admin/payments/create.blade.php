@@ -57,7 +57,7 @@
                         <div>
                             <x-input-label for="amount" :value="__('Amount')" />
                             <x-text-input id="amount" name="amount" type="number" step="0.01" min="0.01" class="mt-1 block w-full"
-                                          :value="old('amount')" required />
+                                          :value="old('amount', request('amount'))" required />
                             <x-input-error class="mt-2" :messages="$errors->get('amount')" />
                         </div>
                         <div>
@@ -78,7 +78,7 @@
                     <div>
                         <x-input-label for="note" :value="__('Note (optional)')" />
                         <textarea id="note" name="note" rows="2"
-                                  class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">{{ old('note') }}</textarea>
+                                  class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">{{ old('note', request('note')) }}</textarea>
                         <x-input-error class="mt-2" :messages="$errors->get('note')" />
                     </div>
 

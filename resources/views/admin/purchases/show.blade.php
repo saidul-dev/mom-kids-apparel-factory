@@ -1,9 +1,30 @@
 <x-app-layout>
     <x-slot name="title">{{ $purchase->purchase_no }}</x-slot>
     <x-slot name="header">
-        <div>
-            <h2 class="text-2xl font-bold text-brand-900">{{ $purchase->purchase_no }}</h2>
-            <p class="text-sm text-slate-500 mt-0.5">{{ __('Purchase detail') }}</p>
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h2 class="text-2xl font-bold text-brand-900">{{ $purchase->purchase_no }}</h2>
+                <p class="text-sm text-slate-500 mt-0.5">{{ __('Purchase detail') }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <div class="rounded-xl bg-white px-4 py-2 text-right shadow-sm ring-1 ring-slate-200">
+                    <span class="block text-[11px] font-semibold uppercase tracking-wide text-slate-400">{{ __('Supplier due (all purchases)') }}</span>
+                    @if ($supplierDue > 0.004)
+                    <span class="block text-lg font-bold text-rose-600">{{ number_format($supplierDue, 2) }}</span>
+                    @else
+                    <span class="block text-lg font-bold text-emerald-600">{{ __('Paid up') }}</span>
+                    @endif
+                </div>
+                @if ($supplierDue > 0.004)
+                @can('accounts.create')
+                <a href="{{ route('payments.create', ['party_id' => $purchase->party_id, 'amount' => number_format($suggestedPay, 2, '.', ''), 'note' => $purchase->purchase_no]) }}"
+                   class="inline-flex items-center gap-2 rounded-lg bg-brand-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700 focus:ring-2 focus:ring-accent-500 focus:ring-offset-2">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0 1 15.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 0 1 3 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.25M2.25 6v9m18-10.5v.75c0 .414.336.75.75.75h.75m-1.5-1.5h.375c.621 0 1.125.504 1.125 1.125v9.75c0 .621-.504 1.125-1.125 1.125h-.375m1.5-1.5H21a.75.75 0 0 0-.75.75v.75m0 0H3.75m0 0h-.375a1.125 1.125 0 0 1-1.125-1.125V15m1.5 1.5v-.75A.75.75 0 0 0 3 15h-.75M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm3 0h.008v.008H18V10.5Zm-12 0h.008v.008H6V10.5Z"/></svg>
+                    {{ __('Pay Supplier') }}
+                </a>
+                @endcan
+                @endif
+            </div>
         </div>
     </x-slot>
 

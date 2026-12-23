@@ -37,7 +37,7 @@
     </div>
 
     <!-- Basic details -->
-    <div class="lg:col-span-2 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 space-y-5">
+    <div class="lg:col-span-3 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 space-y-5">
         <div>
             <h3 class="font-bold text-brand-900">{{ __('Basic Details') }}</h3>
             <p class="text-xs text-slate-400" x-text="isCompany ? @js(__('Company name and who you deal with there')) : @js(__('Name and contact information'))"></p>
@@ -90,53 +90,20 @@
         </div>
     </div>
 
-    <!-- Identification -->
-    <div class="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 space-y-5">
-        <div>
-            <h3 class="font-bold text-brand-900">{{ __('Identification') }}</h3>
-            <p class="text-xs text-slate-400">{{ __('All optional — fill in whatever paperwork exists') }}</p>
-        </div>
-
-        <div x-show="!isCompany">
-            <x-input-label for="nid_no" :value="__('NID No.')" />
-            <x-text-input id="nid_no" name="nid_no" type="text" class="mt-1 block w-full"
-                          :value="old('nid_no', $party->nid_no ?? '')" />
-            <x-input-error class="mt-2" :messages="$errors->get('nid_no')" />
-        </div>
-        <div x-show="isCompany" x-cloak>
-            <x-input-label for="bin_no" :value="__('BIN No.')" />
-            <x-text-input id="bin_no" name="bin_no" type="text" class="mt-1 block w-full"
-                          :value="old('bin_no', $party->bin_no ?? '')" />
-            <x-input-error class="mt-2" :messages="$errors->get('bin_no')" />
-        </div>
-        <div>
-            <x-input-label for="tin_no" :value="__('TIN No.')" />
-            <x-text-input id="tin_no" name="tin_no" type="text" class="mt-1 block w-full"
-                          :value="old('tin_no', $party->tin_no ?? '')" />
-            <x-input-error class="mt-2" :messages="$errors->get('tin_no')" />
-        </div>
-    </div>
+    {{-- NID / BIN / TIN and credit limit / days are hidden for now; their
+         saved values ride along unchanged so editing never wipes them. --}}
+    @foreach (['nid_no' => '', 'bin_no' => '', 'tin_no' => '', 'credit_limit' => '0', 'credit_days' => '0'] as $field => $default)
+    <input type="hidden" name="{{ $field }}" value="{{ old($field, $party->{$field} ?? $default) }}">
+    @endforeach
 
     <!-- Credit & opening balance -->
     <div class="lg:col-span-3 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
         <div class="mb-4">
-            <h3 class="font-bold text-brand-900">{{ __('Credit & Opening Balance') }}</h3>
+            <h3 class="font-bold text-brand-900">{{ __('Opening Balance') }}</h3>
             <p class="text-xs text-slate-400">{{ __('Opening balance is a one-time starting figure — real balances will come from Purchase/Sale once those are tracked') }}</p>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
-            <div>
-                <x-input-label for="credit_limit" :value="__('Credit Limit')" />
-                <x-text-input id="credit_limit" name="credit_limit" type="number" step="0.01" min="0" class="mt-1 block w-full"
-                              :value="old('credit_limit', $party->credit_limit ?? '0')" />
-                <x-input-error class="mt-2" :messages="$errors->get('credit_limit')" />
-            </div>
-            <div>
-                <x-input-label for="credit_days" :value="__('Credit Days')" />
-                <x-text-input id="credit_days" name="credit_days" type="number" min="0" class="mt-1 block w-full"
-                              :value="old('credit_days', $party->credit_days ?? '0')" />
-                <x-input-error class="mt-2" :messages="$errors->get('credit_days')" />
-            </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <x-input-label for="opening_balance" :value="__('Opening Balance')" />
                 <x-text-input id="opening_balance" name="opening_balance" type="number" step="0.01" min="0" class="mt-1 block w-full"

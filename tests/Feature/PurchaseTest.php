@@ -100,4 +100,41 @@ class PurchaseTest extends TestCase
         $this->actingAs($this->admin)->get(route('purchases.index'))->assertOk();
         $this->actingAs($this->admin)->get(route('purchases.create', ['site_id' => $this->factory->id]))->assertOk();
     }
+
+    public function test_the_purchase_page_offers_to_pay_the_supplier(): void
+    {
+        $this->actingAs($this->admin)->post(route('purchases.store'), [
+            'site_id' => $this->factory->id, 'party_id' => $this->supplier->id, 'purchase_date' => '2026-10-01',
+            'items' => [['item' => "product-{$this->fabric->id}", 'quantity' => 10, 'unit_cost' => 400]],
+        ]);
+        $purchase = Purchase::firstOrFail();
+
+        $payUrl = route('payments.create', ['party_id' => $this->supplier->id, 'amount' => '4000.00', 'note' => 'PUR-000001']);
+        $this->get(route('purchases.show', $purchase))->assertOk()
+            ->assertSee('Pay Supplier')
+            ->assertSee('4,000.00')
+            ->assertSee(e($payUrl), false);
+
+        // The payment form opens with the supplier, amount and purchase no filled in.
+        $this->get($payUrl)->assertOk()
+            ->assertSee('name="party_id" value="'.$this->supplier->id.'"', false)
+            ->assertSee('value="4000.00"', false)
+            ->assertSee('>PUR-000001</textarea>', false);
+    }
+
+    public function test_a_paid_off_supplier_shows_no_due(): void
+    {
+        $this->actingAs($this->admin)->post(route('purchases.store'), [
+            'site_id' => $this->factory->id, 'party_id' => $this->supplier->id, 'purchase_date' => '2026-10-01',
+            'items' => [['item' => "product-{$this->fabric->id}", 'quantity' => 10, 'unit_cost' => 400]],
+        ]);
+        $cash = \App\Models\LedgerAccount::where('group', 'cash_bank')->firstOrFail();
+        $this->post(route('payments.store'), [
+            'party_id' => $this->supplier->id, 'ledger_account_id' => $cash->id, 'amount' => 4000, 'payment_date' => '2026-10-02',
+        ])->assertSessionHasNoErrors();
+
+        $this->get(route('purchases.show', Purchase::firstOrFail()))->assertOk()
+            ->assertSee('Paid up')
+            ->assertDontSee('Pay Supplier');
+    }
 }

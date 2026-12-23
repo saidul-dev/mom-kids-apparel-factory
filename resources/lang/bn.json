@@ -1957,5 +1957,8 @@
     "Adjustment Out": "অ্যাডজাস্টমেন্ট আউট",
     "Damage Expiry": "নষ্ট / মেয়াদোত্তীর্ণ",
     "Sample": "স্যাম্পল",
-    "Lot :lot not found.": "লট :lot পাওয়া যায়নি।"
+    "Lot :lot not found.": "লট :lot পাওয়া যায়নি।",
+    "Pay Supplier": "সাপ্লায়ারকে পেমেন্ট",
+    "Supplier due (all purchases)": "সাপ্লায়ারের বাকি (সব ক্রয়)",
+    "Paid up": "সব পরিশোধিত"
 }

@@ -195,6 +195,12 @@ class PurchaseController extends Controller implements HasMiddleware
             'items.product.stockUnit', 'items.productVariant.attributeValues',
         ]);
 
-        return view('admin.purchases.show', compact('purchase'));
+        // What the supplier is owed in all (payments settle the running
+        // balance, not one purchase); the Pay button suggests this purchase's
+        // total, or less when part of it is already paid.
+        $supplierDue = $purchase->party->payableBalance();
+        $suggestedPay = round(min((float) $purchase->total, $supplierDue), 2);
+
+        return view('admin.purchases.show', compact('purchase', 'supplierDue', 'suggestedPay'));
     }
 }
