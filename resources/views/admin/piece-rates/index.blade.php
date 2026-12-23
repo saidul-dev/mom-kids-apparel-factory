@@ -11,6 +11,12 @@
     <form method="POST" action="{{ route('piece-rates.update') }}">
         @csrf
         @method('PUT')
+        @if ($products->contains(fn ($p) => $p->variants->isNotEmpty()))
+        <div class="mb-2 flex justify-end gap-2 text-xs font-semibold">
+            <button type="button" @click="$dispatch('rates-fold', true)" class="rounded-lg px-2.5 py-1.5 text-brand-700 ring-1 ring-slate-200 hover:bg-slate-50">{{ __('Expand all') }}</button>
+            <button type="button" @click="$dispatch('rates-fold', false)" class="rounded-lg px-2.5 py-1.5 text-brand-700 ring-1 ring-slate-200 hover:bg-slate-50">{{ __('Collapse all') }}</button>
+        </div>
+        @endif
         <div class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 overflow-hidden">
             <div class="overflow-x-auto">
             <table class="w-full min-w-[640px] text-sm">
@@ -22,12 +28,30 @@
                         @endforeach
                     </tr>
                 </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @forelse ($products as $product)
+                @forelse ($products as $product)
+                @php
+                    // Sizes with a rate of their own: the item opens on them,
+                    // as it does after a failed save, so nothing set is hidden.
+                    $ownRates = $product->variants->filter(fn ($v) => ! empty($sizeRates[$v->id] ?? []))->count();
+                    $open = $ownRates > 0 || $product->variants->contains(fn ($v) => $errors->has("size_rates.{$v->id}.*"));
+                @endphp
+                <tbody class="divide-y divide-slate-100 border-b border-slate-100" data-item="{{ $product->id }}" x-data="{ open: {{ $open ? 'true' : 'false' }} }" @rates-fold.window="open = $event.detail">
                     <tr class="bg-slate-50/60 hover:bg-slate-50">
                         <td class="px-5 py-2.5">
+                            @if ($product->variants->isNotEmpty())
+                            <button type="button" @click="open = ! open" class="flex w-full items-start gap-2 text-left" :aria-expanded="open">
+                                <svg class="mt-0.5 h-4 w-4 shrink-0 text-slate-400 transition-transform" :class="open && 'rotate-90'" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+                                <span>
+                                    <span class="block font-semibold text-slate-800">{{ $product->name }}</span>
+                                    <span class="block text-xs text-slate-400">{{ $product->sku }} · {{ __('All sizes') }} ·
+                                        <span class="text-brand-700">{{ __(':count sizes', ['count' => $product->variants->count()]) }}</span>@if ($ownRates) · <span class="font-semibold text-accent-600">{{ trans_choice(':count own rate|:count own rates', $ownRates, ['count' => $ownRates]) }}</span>@endif
+                                    </span>
+                                </span>
+                            </button>
+                            @else
                             <span class="block font-semibold text-slate-800">{{ $product->name }}</span>
-                            <span class="block text-xs text-slate-400">{{ $product->sku }}@if ($product->variants->isNotEmpty()) · {{ __('All sizes') }}@endif</span>
+                            <span class="block text-xs text-slate-400">{{ $product->sku }}</span>
+                            @endif
                         </td>
                         @foreach (\App\Models\PieceRate::STAGES as $stage)
                         <td class="px-5 py-2.5 text-right">
@@ -39,8 +63,8 @@
                         @endforeach
                     </tr>
                     @foreach ($product->variants as $variant)
-                    <tr class="hover:bg-slate-50">
-                        <td class="py-1.5 pl-10 pr-5">
+                    <tr class="hover:bg-slate-50" x-show="open" x-cloak>
+                        <td class="py-1.5 pl-11 pr-5">
                             <span class="rounded-md bg-brand-50 px-1.5 py-0.5 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">{{ $variant->label }}</span>
                         </td>
                         @foreach (\App\Models\PieceRate::STAGES as $stage)
@@ -58,10 +82,12 @@
                         @endforeach
                     </tr>
                     @endforeach
-                    @empty
-                    <tr><td colspan="4" class="px-5 py-10 text-center text-slate-400">{{ __('No finished items yet.') }}</td></tr>
-                    @endforelse
                 </tbody>
+                @empty
+                <tbody>
+                    <tr><td colspan="4" class="px-5 py-10 text-center text-slate-400">{{ __('No finished items yet.') }}</td></tr>
+                </tbody>
+                @endforelse
             </table>
             </div>
         </div>

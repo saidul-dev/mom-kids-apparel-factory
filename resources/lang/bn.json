@@ -1971,5 +1971,9 @@
     "A size whose rate differs gets its own rate; a blank size is paid at the item's rate.": "কোনো সাইজের রেট আলাদা হলে সেই সাইজে লিখুন; সাইজের ঘর ফাঁকা থাকলে আইটেমের রেট ধরা হবে।",
     "All sizes": "সব সাইজ",
     "Blank = item rate": "ফাঁকা = আইটেমের রেট",
-    "Sewing, finishing and packing come from the piece rates of this size (HRM → Piece Rates).": "সেলাই, ফিনিশিং আর প্যাকিংয়ের খরচ এই সাইজের পিস রেট থেকে আসে (এইচআরএম → পিস রেট)।"
+    "Sewing, finishing and packing come from the piece rates of this size (HRM → Piece Rates).": "সেলাই, ফিনিশিং আর প্যাকিংয়ের খরচ এই সাইজের পিস রেট থেকে আসে (এইচআরএম → পিস রেট)।",
+    "Expand all": "সব খুলুন",
+    "Collapse all": "সব বন্ধ করুন",
+    ":count sizes": ":count টি সাইজ",
+    ":count own rate|:count own rates": ":countটির আলাদা রেট|:countটির আলাদা রেট"
 }

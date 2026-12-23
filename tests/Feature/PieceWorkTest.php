@@ -232,4 +232,31 @@ class PieceWorkTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertEquals(12, PieceRate::rateFor($sized->id, $variants['16-18-20']->id, 'sewing'));
     }
+
+    public function test_an_items_sizes_fold_away_unless_one_has_its_own_rate(): void
+    {
+        $size = \App\Models\Attribute::create(['name' => 'Size']);
+        $items = [];
+        foreach (['P-001' => 'Panjabi', 'F-001' => 'Frock Two'] as $sku => $name) {
+            $items[$sku] = Product::create([
+                'name' => $name, 'sku' => $sku, 'type' => 'finished_good', 'category_id' => $this->frock->category_id,
+                'stock_unit_id' => $this->frock->stock_unit_id, 'estimated_cost' => 0, 'selling_price' => 0, 'status' => true, 'has_variants' => true,
+            ]);
+            foreach (['14-16', '16-18-20'] as $label) {
+                $value = $size->values()->firstOrCreate(['value' => $label]);
+                $v = $items[$sku]->variants()->create(['sku' => "{$sku}-{$label}", 'selling_price' => 0, 'status' => true]);
+                $v->attributeValues()->attach($value->id, ['attribute_id' => $size->id]);
+            }
+        }
+        // Only the Panjabi has a size with its own rate.
+        PieceRate::create(['product_id' => $items['P-001']->id, 'product_variant_id' => $items['P-001']->variants->first()->id, 'stage' => 'sewing', 'rate' => 15]);
+
+        $page = $this->get(route('piece-rates.index'))->assertOk();
+        $page->assertSee('data-item="'.$items['P-001']->id.'" x-data="{ open: true }"', false)
+            ->assertSee('data-item="'.$items['F-001']->id.'" x-data="{ open: false }"', false)
+            ->assertSee('2 sizes')
+            ->assertSee('1 own rate')
+            ->assertSee('Expand all')
+            ->assertSee('Collapse all');
+    }
 }
