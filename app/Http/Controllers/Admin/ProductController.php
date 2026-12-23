@@ -530,7 +530,8 @@ class ProductController extends Controller implements HasMiddleware
                         $fail('This barcode is already in use.');
                     }
                 }],
-            'variants.*.selling_price' => ['required', 'numeric', 'min:0'],
+            // Blank = the product's own selling price.
+            'variants.*.selling_price' => ['nullable', 'numeric', 'min:0'],
             'variants.*.estimated_cost' => ['nullable', 'numeric', 'min:0'],
             'variants.*.status' => ['nullable', 'boolean'],
             'variants.*.values' => ['required', 'array', 'min:1'],
@@ -554,7 +555,7 @@ class ProductController extends Controller implements HasMiddleware
             $attributes = [
                 'sku' => filled($row['sku'] ?? null) ? $row['sku'] : null,
                 'barcode' => $row['barcode'] ?? null,
-                'selling_price' => $row['selling_price'],
+                'selling_price' => filled($row['selling_price'] ?? null) ? $row['selling_price'] : $product->selling_price,
                 'estimated_cost' => $row['estimated_cost'] ?? null,
                 'status' => (bool) ($row['status'] ?? true),
             ];

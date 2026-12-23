@@ -12,15 +12,20 @@ class DepartmentSeeder extends Seeder
      */
     public function run(): void
     {
+        // A small kids & mom garments factory, cutting to delivery.
         $departments = [
-            'Human Resources',
-            'Finance & Accounts',
-            'Sales & Marketing',
-            'Information Technology',
-            'Operations',
-            'Customer Support',
-            'Procurement',
-            'Administration',
+            'Management',
+            'Merchandising',
+            'Sampling & Pattern',
+            'Cutting',
+            'Sewing',
+            'Finishing & Packing',
+            'Quality Control',
+            'Store & Inventory',
+            'Maintenance',
+            'Sales & Delivery',
+            'Accounts & Finance',
+            'HR & Admin',
         ];
 
         foreach ($departments as $name) {

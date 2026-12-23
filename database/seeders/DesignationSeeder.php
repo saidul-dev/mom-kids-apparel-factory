@@ -12,15 +12,32 @@ class DesignationSeeder extends Seeder
      */
     public function run(): void
     {
+        // Roles found in a small garments factory, office to floor.
         $designations = [
-            'Director',
-            'Manager',
-            'Assistant Manager',
-            'Team Lead',
-            'Senior Executive',
-            'Executive',
-            'Officer',
-            'Intern',
+            'Managing Director',
+            'General Manager',
+            'Factory Manager',
+            'Production Manager',
+            'Merchandiser',
+            'Accountant',
+            'HR & Admin Officer',
+            'Store Keeper',
+            'Pattern Master',
+            'Sample Man',
+            'Cutting Master',
+            'Cutter',
+            'Line Supervisor',
+            'Sewing Operator',
+            'Finishing Supervisor',
+            'Ironman',
+            'Packer',
+            'QC Inspector',
+            'Helper',
+            'Mechanic',
+            'Sales Executive',
+            'Delivery Man',
+            'Security Guard',
+            'Cleaner',
         ];
 
         foreach ($designations as $name) {

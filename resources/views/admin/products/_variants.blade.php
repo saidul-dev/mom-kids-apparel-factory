@@ -1,10 +1,10 @@
 {{-- Variant builder. Shown only when "Has variants" is checked. --}}
 <div class="mt-6 border-t border-slate-100 pt-6" x-show="hasVariants" x-cloak>
     <h4 class="font-semibold text-brand-900">{{ __('Variants') }}</h4>
-    <p class="text-xs text-slate-400 mb-4">{{ __('Pick attributes and values, then generate the combinations. Each variant has its own price, SKU and barcode.') }}</p>
+    <p class="text-xs text-slate-400 mb-4">{{ __('Tick the sizes it comes in — a row appears for each. Each variant has its own price, SKU and barcode.') }}</p>
 
     @if ($attributes->isEmpty())
-        <p class="text-sm text-amber-600">{{ __('No attributes yet —') }} <a href="{{ route('attributes.index') }}" class="underline font-semibold">{{ __('create Color/Size first') }}</a>.</p>
+        <p class="text-sm text-amber-600">{{ __('No attributes yet —') }} <a href="{{ route('attributes.index') }}" class="underline font-semibold">{{ __('create attributes first') }}</a>.</p>
     @else
         {{-- Attribute + value pickers --}}
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -16,7 +16,7 @@
                             <label class="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs">
                                 <input type="checkbox"
                                        @if (($product ?? null) && $product->has_variants && $product->variants->contains(fn ($v) => $v->attributeValues->contains('id', $value->id))) checked @endif
-                                       @change="toggleValue({{ $attribute->id }}, {{ $value->id }}, '{{ addslashes($value->value) }}', $event.target.checked)"
+                                       @change="toggleValue({{ $attribute->id }}, {{ $value->id }}, '{{ addslashes($value->value) }}', $event.target.checked); generateVariants()"
                                        class="rounded border-slate-300 text-accent-600 focus:ring-accent-500">
                                 {{ $value->value }}
                             </label>
@@ -25,9 +25,6 @@
                 </div>
             @endforeach
         </div>
-
-        <button type="button" @click="generateVariants()"
-                class="mt-4 rounded-lg bg-brand-800 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-900">{{ __('Generate Variants') }}</button>
 
         {{-- Generated variant rows --}}
         <div class="mt-4 overflow-x-auto" x-show="variants.length" x-cloak>
@@ -60,7 +57,7 @@
                                        class="block w-32 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
                             </td>
                             <td class="py-2 pr-3">
-                                <input type="number" step="0.01" min="0" :name="'variants[' + i + '][selling_price]'" x-model="variant.selling_price" required
+                                <input type="number" step="0.01" min="0" :name="'variants[' + i + '][selling_price]'" x-model="variant.selling_price" :placeholder="$root.querySelector('#selling_price')?.value || ''"
                                        class="block w-24 rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
                             </td>
                             <td class="py-2 pr-3">

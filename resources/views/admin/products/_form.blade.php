@@ -5,6 +5,11 @@
     // added, so the type picker only shows when it doesn't.
     $formType = old('type', $product->type ?? request('type'));
     $pickType = ! array_key_exists((string) $formType, \App\Models\Product::TYPES);
+    // A new garment is almost always counted in pieces — start there so the
+    // (required) Unit can't be silently left empty.
+    $defaultUnitId = (! $editing && $formType !== 'raw_material')
+        ? $units->first(fn ($u) => in_array(strtolower($u->short_name), ['pcs', 'pc']))?->id
+        : null;
 @endphp
 
 <div class="grid grid-cols-1 lg:grid-cols-3 gap-4"
@@ -189,7 +194,7 @@
                         class="mt-1 block w-full rounded-lg border-slate-300 focus:border-accent-500 focus:ring-accent-500">
                     <option value="">{{ __('Select unit') }}</option>
                     @foreach ($units as $unit)
-                        <option value="{{ $unit->id }}" @selected(old('stock_unit_id', $product->stock_unit_id ?? '') == $unit->id)>{{ $unit->name }} ({{ $unit->short_name }})</option>
+                        <option value="{{ $unit->id }}" @selected(old('stock_unit_id', $product->stock_unit_id ?? $defaultUnitId ?? '') == $unit->id)>{{ $unit->name }} ({{ $unit->short_name }})</option>
                     @endforeach
                 </select>
                 <p class="mt-1 text-[11px] text-slate-400" x-show="type === 'raw_material'">{{ __('The unit you buy and use it in — e.g. Roll or Gaj.') }}</p>
@@ -323,8 +328,8 @@
             <input type="checkbox" name="has_variants" value="1" x-model="hasVariants"
                    class="mt-0.5 rounded border-slate-300 text-accent-600 focus:ring-accent-500">
             <span>
-                <span class="block text-sm font-semibold text-brand-900">{{ __('Comes in sizes / colors') }}</span>
-                <span class="block text-xs text-slate-400">{{ __('Each size is stocked, produced and sold separately.') }}</span>
+                <span class="block text-sm font-semibold text-brand-900">{{ __('Has variants') }}</span>
+                <span class="block text-xs text-slate-400">{{ __('Each variant is stocked, produced and sold separately.') }}</span>
             </span>
         </label>
 

@@ -347,8 +347,6 @@
     "Update Product": "পণ্য আপডেট করুন",
     "Create Product": "পণ্য তৈরি করুন",
     "Variants": "ভ্যারিয়েন্ট",
-    "Pick attributes and values, then generate the combinations. Each variant has its own price, SKU and barcode.": "অ্যাট্রিবিউট ও মান নির্বাচন করুন, তারপর সমন্বয়গুলো তৈরি করুন। প্রতিটি ভ্যারিয়েন্টের নিজস্ব মূল্য, এসকেইউ ও বারকোড আছে।",
-    "create Color/Size first": "প্রথমে রং/সাইজ তৈরি করুন",
     "Generate Variants": "ভ্যারিয়েন্ট তৈরি করুন",
     "Variant": "ভ্যারিয়েন্ট",
     "Select a Site": "একটি সাইট নির্বাচন করুন",
@@ -1417,7 +1415,6 @@
     "Collected": "আদায় হয়েছে",
     "Collection No.": "কালেকশন নং",
     "Collection vs Expense": "কালেকশন বনাম খরচ",
-    "Comes in sizes / colors": "বিভিন্ন সাইজ / রঙে আসে",
     "Comments": "মন্তব্য",
     "Complete Production": "প্রোডাকশন সম্পন্ন করুন",
     "Completed": "সম্পন্ন",
@@ -1472,7 +1469,6 @@
     "Duty Site": "দায়িত্বের সাইট",
     "Each approved payroll run that took part of this advance back.": "যে পেরোলগুলোতে এই অগ্রিম থেকে টাকা কাটা হয়েছে।",
     "Each fabric, how much in its own unit, and a photo if you like.": "প্রতিটা কাপড়, তার নিজের এককে কতটা লাগলো, আর চাইলে একটা ছবি।",
-    "Each size is stocked, produced and sold separately.": "প্রতিটা সাইজের স্টক, প্রোডাকশন আর বিক্রি আলাদা হয়।",
     "Earned": "আয়",
     "Edit Fabric / Accessory": "কাপড় / এক্সেসরিজ সম্পাদনা",
     "Edit Garment": "গার্মেন্টস সম্পাদনা",
@@ -1922,5 +1918,8 @@
     "waiting for blister": "ব্লিস্টারের অপেক্ষায়",
     "waiting for finishing": "ফিনিশিংয়ের অপেক্ষায়",
     "waiting for sewing": "সেলাইয়ের অপেক্ষায়",
-    "waived": "মওকুফ"
+    "waived": "মওকুফ",
+    "Each variant is stocked, produced and sold separately.": "প্রতিটা ভ্যারিয়েন্টের স্টক, প্রোডাকশন আর বিক্রি আলাদা হয়।",
+    "create attributes first": "প্রথমে অ্যাট্রিবিউট তৈরি করুন",
+    "Tick the sizes it comes in — a row appears for each. Each variant has its own price, SKU and barcode.": "যে যে সাইজে আসে টিক দিন — প্রতিটার জন্য একটা লাইন তৈরি হবে। প্রতিটি ভ্যারিয়েন্টের নিজস্ব দাম, এসকেইউ ও বারকোড আছে।"
 }
