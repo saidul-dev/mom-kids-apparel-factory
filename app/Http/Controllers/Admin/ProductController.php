@@ -12,6 +12,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Site;
 use App\Models\StockMovement;
+use App\Support\CompressedImage;
 use App\Models\StockTransfer;
 use App\Models\Unit;
 use Illuminate\Http\Request;
@@ -82,7 +83,7 @@ class ProductController extends Controller implements HasMiddleware
         $stock = $this->validatedStock($request);
 
         if ($request->hasFile('image')) {
-            $validated['image_path'] = $request->file('image')->store('products', 'public');
+            $validated['image_path'] = CompressedImage::store($request->file('image'), 'products');
         }
 
         $product = DB::transaction(function () use ($validated, $variants, $stock) {
@@ -145,7 +146,7 @@ class ProductController extends Controller implements HasMiddleware
             if ($product->image_path) {
                 Storage::disk('public')->delete($product->image_path);
             }
-            $validated['image_path'] = $request->file('image')->store('products', 'public');
+            $validated['image_path'] = CompressedImage::store($request->file('image'), 'products');
         }
 
         DB::transaction(function () use ($product, $validated, $variants, $stock) {
@@ -479,10 +480,10 @@ class ProductController extends Controller implements HasMiddleware
             'estimated_cost' => ['required_unless:type,finished_good', 'nullable', 'numeric', 'min:0'],
             'selling_price' => ['nullable', 'numeric', 'min:0'],
             'reorder_level' => ['required', 'integer', 'min:0'],
-            'image' => ['nullable', 'image', 'max:2048'],
+            'image' => ['nullable', 'image', 'max:20480'],
             'remove_image' => ['nullable', 'boolean'],
             'gallery_images' => ['nullable', 'array'],
-            'gallery_images.*' => ['image', 'max:2048'],
+            'gallery_images.*' => ['image', 'max:20480'],
             'remove_gallery_ids' => ['nullable', 'array'],
             'remove_gallery_ids.*' => ['integer', 'exists:product_images,id'],
             'has_variants' => ['nullable', 'boolean'],
@@ -689,7 +690,7 @@ class ProductController extends Controller implements HasMiddleware
 
             foreach ($validated['gallery_images'] as $file) {
                 $product->images()->create([
-                    'image_path' => $file->store('products', 'public'),
+                    'image_path' => CompressedImage::store($file, 'products'),
                     'sort_order' => $nextOrder++,
                 ]);
             }

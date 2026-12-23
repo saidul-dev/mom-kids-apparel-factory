@@ -254,7 +254,7 @@
                     <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/></svg>
                     {{ __('Add Photos') }}
                 </span>
-                <input type="file" name="gallery_images[]" x-ref="galleryInput" accept="image/*" data-compress="100" multiple class="hidden" @change="addFiles($event.target.files)">
+                <input type="file" name="gallery_images[]" x-ref="galleryInput" accept="image/*" data-compress="100" data-compress-manual multiple class="hidden" @change="addFiles($event.target.files)">
             </label>
         </div>
         <x-input-error class="mt-3" :messages="$errors->get('gallery_images')" />

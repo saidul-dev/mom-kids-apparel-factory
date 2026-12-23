@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Storage;
+use App\Support\CompressedImage;
 
 /**
  * Separate pages over the same single CompanySetting row, split by who
@@ -43,7 +44,7 @@ class SettingController extends Controller implements HasMiddleware
             'bin_no' => ['nullable', 'string', 'max:100'],
             'financial_year_start_month' => ['required', 'integer', 'between:1,12'],
             'costing_items' => ['nullable', 'string', 'max:5000'],
-            'logo' => ['nullable', 'image', 'max:2048'],
+            'logo' => ['nullable', 'image', 'max:20480'],
             'remove_logo' => ['nullable', 'boolean'],
         ]);
 
@@ -58,7 +59,7 @@ class SettingController extends Controller implements HasMiddleware
             if ($company->logo_path) {
                 Storage::disk('public')->delete($company->logo_path);
             }
-            $validated['logo_path'] = $request->file('logo')->store('company', 'public');
+            $validated['logo_path'] = CompressedImage::store($request->file('logo'), 'company');
         }
 
         $company->update(collect($validated)->except(['logo', 'remove_logo'])->all());
@@ -79,7 +80,7 @@ class SettingController extends Controller implements HasMiddleware
             'mission_text' => ['nullable', 'string', 'max:1000'],
             'vision_text' => ['nullable', 'string', 'max:1000'],
             'values_text' => ['nullable', 'string', 'max:1000'],
-            'hero_image' => ['nullable', 'image', 'max:4096'],
+            'hero_image' => ['nullable', 'image', 'max:20480'],
             'remove_hero_image' => ['nullable', 'boolean'],
         ]);
 
@@ -94,7 +95,7 @@ class SettingController extends Controller implements HasMiddleware
             if ($company->hero_image_path) {
                 Storage::disk('public')->delete($company->hero_image_path);
             }
-            $validated['hero_image_path'] = $request->file('hero_image')->store('company', 'public');
+            $validated['hero_image_path'] = CompressedImage::store($request->file('hero_image'), 'company');
         }
 
         $company->update(collect($validated)->except(['hero_image', 'remove_hero_image'])->all());

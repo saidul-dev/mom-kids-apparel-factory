@@ -9,6 +9,7 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use App\Support\CompressedImage;
 
 class CategoryController extends Controller implements HasMiddleware
 {
@@ -40,7 +41,7 @@ class CategoryController extends Controller implements HasMiddleware
         $validated = $this->validated($request);
 
         if ($request->hasFile('icon')) {
-            $validated['icon_path'] = $request->file('icon')->store('categories', 'public');
+            $validated['icon_path'] = CompressedImage::store($request->file('icon'), 'categories');
         }
 
         $category = Category::create(collect($validated)->except('icon')->all());
@@ -69,7 +70,7 @@ class CategoryController extends Controller implements HasMiddleware
             if ($category->icon_path) {
                 Storage::disk('public')->delete($category->icon_path);
             }
-            $validated['icon_path'] = $request->file('icon')->store('categories', 'public');
+            $validated['icon_path'] = CompressedImage::store($request->file('icon'), 'categories');
         }
 
         $category->update(collect($validated)->except(['icon', 'remove_icon'])->all());
@@ -113,7 +114,7 @@ class CategoryController extends Controller implements HasMiddleware
                 Rule::exists('categories', 'id'),
                 Rule::notIn([$category?->id]),
             ],
-            'icon' => ['nullable', 'image', 'max:1024'],
+            'icon' => ['nullable', 'image', 'max:20480'],
             'remove_icon' => ['nullable', 'boolean'],
         ]);
     }

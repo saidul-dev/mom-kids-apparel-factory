@@ -138,4 +138,44 @@ class ProductSkuAndPhotosTest extends TestCase
     {
         $this->get(route('products.create'))->assertOk()->assertSee('More Photos')->assertSee('Generated on save');
     }
+
+    /** A busy 3000×2400 camera-size JPEG — several MB, well over 2MB. */
+    private function phonePhoto(string $name): UploadedFile
+    {
+        $img = imagecreatetruecolor(3000, 2400);
+        for ($y = 0; $y < 2400; $y += 4) {
+            for ($x = 0; $x < 3000; $x += 4) {
+                imagefilledrectangle($img, $x, $y, $x + 3, $y + 3, imagecolorallocate($img, mt_rand(0, 255), mt_rand(0, 255), mt_rand(0, 255)));
+            }
+        }
+        $path = tempnam(sys_get_temp_dir(), 'ph').'.jpg';
+        imagejpeg($img, $path, 95);
+        imagedestroy($img);
+
+        return new UploadedFile($path, $name, 'image/jpeg', null, true);
+    }
+
+    public function test_big_phone_photos_are_saved_under_100kb(): void
+    {
+        Storage::fake('public');
+        $front = $this->phonePhoto('front.jpg');
+        $this->assertGreaterThan(2048 * 1024, $front->getSize());
+
+        $this->post(route('products.store'), $this->payload([
+            'image' => $front,
+            'gallery_images' => [$this->phonePhoto('back.jpg')],
+        ]))->assertSessionHasNoErrors();
+
+        $product = Product::firstOrFail();
+        foreach ([$product->image_path, $product->images()->value('image_path')] as $path) {
+            $this->assertNotNull($path);
+            Storage::disk('public')->assertExists($path);
+            $this->assertLessThanOrEqual(100 * 1024, Storage::disk('public')->size($path), "{$path} is over 100KB");
+        }
+
+        // Editing with a new photo is compressed the same way.
+        $this->put(route('products.update', $product), $this->payload(['sku' => $product->sku, 'image' => $this->phonePhoto('new.jpg')]))
+            ->assertSessionHasNoErrors();
+        $this->assertLessThanOrEqual(100 * 1024, Storage::disk('public')->size($product->fresh()->image_path));
+    }
 }

@@ -1,11 +1,11 @@
 // Shrinks photos in the browser before upload, so a straight-from-the-camera
-// phone picture (often 3-8MB) goes up as a small JPEG instead of being
-// rejected by the server's size limit.
+// phone picture (often 3-8MB) goes up as a small JPEG of at most 100KB.
 //
 // Opt in per input: <input type="file" data-compress="100"> — the value is the
-// target size in KB (default 100). Runs on form submit, so whatever the page's
-// own scripts put into input.files (previews, multi-batch galleries) is what
-// gets compressed.
+// target size in KB (default 100). The photo is shrunk the moment it is picked;
+// Save waits for any still in progress. The server shrinks again whatever
+// still arrives big (App\Support\CompressedImage), so this is a speed-up for
+// slow mobile data, never the only guard.
 
 const MAX_DIMENSION = 1600;
 const MIN_DIMENSION = 320;
@@ -88,6 +88,8 @@ async function compressInput(input) {
     if (!files.length) return;
 
     const out = await Promise.all(files.map((f) => compressImage(f, targetKb)));
+    // The person picked something else meanwhile — leave that selection be.
+    if (input.files.length !== files.length || Array.from(input.files).some((f, i) => f !== files[i])) return;
     if (out.every((f, i) => f === files[i])) return;
 
     const transfer = new DataTransfer();
@@ -95,27 +97,42 @@ async function compressInput(input) {
     input.files = transfer.files;
 }
 
+// Shrink as soon as a photo is picked, so Save sends a small file straight
+// away. Inputs marked data-compress-manual (the gallery) shrink in their own
+// script, which keeps its own list of files.
+const pending = new Map();
+
+document.addEventListener('change', (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || input.type !== 'file' || !('compress' in input.dataset) || 'compressManual' in input.dataset) return;
+
+    const job = compressInput(input)
+        .catch((e) => console.error('Image compression failed', e))
+        .finally(() => { if (pending.get(input) === job) pending.delete(input); });
+    pending.set(input, job);
+}, true);
+
+// Scripts that shrink their own inputs report the work here so Save waits.
+document.addEventListener('compress-pending', (event) => {
+    const input = event.target;
+    const job = Promise.resolve(event.detail).catch(() => {})
+        .finally(() => { if (pending.get(input) === job) pending.delete(input); });
+    pending.set(input, job);
+});
+
+// Save pressed while a photo is still being shrunk: wait for it, then send.
+// Never blocks saving — the server shrinks anything that still comes big.
 document.addEventListener('submit', async (event) => {
     const form = event.target;
-    if (form.dataset.imagesCompressed === '1') return;
+    const jobs = [...pending].filter(([input]) => input.form === form).map(([, job]) => job);
+    if (!jobs.length || form.dataset.imagesCompressed === '1') return;
 
-    const inputs = Array.from(form.querySelectorAll('input[type=file][data-compress]'))
-        .filter((input) => input.files && input.files.length);
-    if (!inputs.length) return;
-
-    // Hold this submit back from the page's own handlers (loading bars,
-    // double-submit guards) — they see the real one re-sent below.
     event.preventDefault();
     event.stopImmediatePropagation();
     const submitter = event.submitter;
     if (submitter) submitter.disabled = true;
 
-    try {
-        await Promise.all(inputs.map(compressInput));
-    } catch (e) {
-        // Never block saving over compression — send the originals instead.
-        console.error('Image compression failed', e);
-    }
+    await Promise.allSettled(jobs);
 
     if (submitter) submitter.disabled = false;
     form.dataset.imagesCompressed = '1';

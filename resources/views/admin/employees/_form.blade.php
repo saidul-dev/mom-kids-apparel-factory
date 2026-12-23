@@ -20,7 +20,7 @@
 
             <label class="cursor-pointer rounded-lg bg-brand-800/5 px-4 py-2 text-xs font-semibold text-brand-800 hover:bg-brand-800/10">
                 {{ __('Choose Image') }}
-                <input type="file" name="photo" accept="image/*" class="hidden"
+                <input type="file" name="photo" accept="image/*" data-compress="100" class="hidden"
                        @change="removePhoto = false; const f = $event.target.files[0]; if (f) preview = URL.createObjectURL(f)">
             </label>
 

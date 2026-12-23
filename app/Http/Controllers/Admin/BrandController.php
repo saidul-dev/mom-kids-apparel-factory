@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Storage;
+use App\Support\CompressedImage;
 
 class BrandController extends Controller implements HasMiddleware
 {
@@ -37,11 +38,11 @@ class BrandController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'logo' => ['nullable', 'image', 'max:2048'],
+            'logo' => ['nullable', 'image', 'max:20480'],
         ]);
 
         if ($request->hasFile('logo')) {
-            $validated['logo_path'] = $request->file('logo')->store('brands', 'public');
+            $validated['logo_path'] = CompressedImage::store($request->file('logo'), 'brands');
         }
 
         $brand = Brand::create(collect($validated)->except('logo')->all());
@@ -58,7 +59,7 @@ class BrandController extends Controller implements HasMiddleware
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'logo' => ['nullable', 'image', 'max:2048'],
+            'logo' => ['nullable', 'image', 'max:20480'],
             'remove_logo' => ['nullable', 'boolean'],
         ]);
 
@@ -71,7 +72,7 @@ class BrandController extends Controller implements HasMiddleware
             if ($brand->logo_path) {
                 Storage::disk('public')->delete($brand->logo_path);
             }
-            $validated['logo_path'] = $request->file('logo')->store('brands', 'public');
+            $validated['logo_path'] = CompressedImage::store($request->file('logo'), 'brands');
         }
 
         $brand->update(collect($validated)->except(['logo', 'remove_logo'])->all());

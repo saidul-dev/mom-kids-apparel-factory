@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use App\Support\CompressedImage;
 
 /**
  * Cutting: one finished item cut in several sizes from several fabrics
@@ -121,7 +122,7 @@ class CuttingController extends Controller implements HasMiddleware
             'fabrics' => ['required', 'array', 'min:1'],
             'fabrics.*.item' => ['required', 'string', 'distinct'],
             'fabrics.*.quantity' => ['required', 'numeric', 'min:0.0001'],
-            'fabrics.*.image' => ['nullable', 'image', 'max:4096'],
+            'fabrics.*.image' => ['nullable', 'image', 'max:20480'],
         ], [
             'fabrics.required' => 'Add the fabric used for this cutting.',
             'fabrics.*.item.distinct' => 'A fabric is listed twice.',
@@ -150,7 +151,7 @@ class CuttingController extends Controller implements HasMiddleware
         $images = [];
         foreach ($validated['fabrics'] as $i => $row) {
             if ($request->hasFile("fabrics.{$i}.image")) {
-                $images[$i] = $request->file("fabrics.{$i}.image")->store('cuttings', 'public');
+                $images[$i] = CompressedImage::store($request->file("fabrics.{$i}.image"), 'cuttings');
             }
         }
 
@@ -317,13 +318,13 @@ class CuttingController extends Controller implements HasMiddleware
         abort_unless($fabric->cutting_id === $cutting->id, 404);
 
         $request->validate([
-            'image' => ['nullable', 'required_without:remove', 'image', 'max:4096'],
+            'image' => ['nullable', 'required_without:remove', 'image', 'max:20480'],
             'remove' => ['nullable', 'boolean'],
         ]);
 
         $old = $fabric->image_path;
         $fabric->update([
-            'image_path' => $request->hasFile('image') ? $request->file('image')->store('cuttings', 'public') : null,
+            'image_path' => $request->hasFile('image') ? CompressedImage::store($request->file('image'), 'cuttings') : null,
         ]);
         if ($old) {
             Storage::disk('public')->delete($old);
@@ -338,13 +339,13 @@ class CuttingController extends Controller implements HasMiddleware
     public function updateDesignImage(Request $request, ProductionOrder $productionOrder)
     {
         $request->validate([
-            'image' => ['nullable', 'required_without:remove', 'image', 'max:4096'],
+            'image' => ['nullable', 'required_without:remove', 'image', 'max:20480'],
             'remove' => ['nullable', 'boolean'],
         ]);
 
         $old = $productionOrder->design_image_path;
         $productionOrder->update([
-            'design_image_path' => $request->hasFile('image') ? $request->file('image')->store('designs', 'public') : null,
+            'design_image_path' => $request->hasFile('image') ? CompressedImage::store($request->file('image'), 'designs') : null,
         ]);
         if ($old) {
             Storage::disk('public')->delete($old);

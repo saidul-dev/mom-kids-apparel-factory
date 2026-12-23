@@ -15,6 +15,7 @@ use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use RuntimeException;
+use App\Support\CompressedImage;
 
 class EmployeeController extends Controller implements HasMiddleware
 {
@@ -66,7 +67,7 @@ class EmployeeController extends Controller implements HasMiddleware
         $validated = $this->validated($request);
 
         if ($request->hasFile('photo')) {
-            $validated['photo_path'] = $request->file('photo')->store('employees', 'public');
+            $validated['photo_path'] = CompressedImage::store($request->file('photo'), 'employees');
         }
 
         $employee = Employee::create(collect($validated)->except(['photo', 'remove_photo', 'documents', 'document_labels'])->all());
@@ -97,7 +98,7 @@ class EmployeeController extends Controller implements HasMiddleware
             if ($employee->photo_path) {
                 Storage::disk('public')->delete($employee->photo_path);
             }
-            $validated['photo_path'] = $request->file('photo')->store('employees', 'public');
+            $validated['photo_path'] = CompressedImage::store($request->file('photo'), 'employees');
         }
 
         $employee->update(collect($validated)->except(['photo', 'remove_photo', 'documents', 'document_labels'])->all());
@@ -207,7 +208,7 @@ class EmployeeController extends Controller implements HasMiddleware
             'phone' => ['required', 'string', 'max:30', Rule::unique('employees', 'phone')->ignore($employee?->id)],
             'email' => ['required', 'email', 'max:255', Rule::unique('employees', 'email')->ignore($employee?->id)],
             'nid_no' => ['nullable', 'string', 'max:50'],
-            'photo' => ['nullable', 'image', 'max:2048'],
+            'photo' => ['nullable', 'image', 'max:20480'],
             'remove_photo' => ['nullable', 'boolean'],
             'joining_date' => ['required', 'date'],
             'employment_type' => ['required', Rule::in(Employee::EMPLOYMENT_TYPES)],

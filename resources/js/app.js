@@ -1,5 +1,5 @@
 import './bootstrap';
-import './image-compress';
+import { compressImage } from './image-compress';
 
 import Alpine from 'alpinejs';
 import collapse from '@alpinejs/collapse';
@@ -277,12 +277,20 @@ Alpine.data('productGallery', (initial) => ({
     // Re-opening a file input replaces its selection, so append to our list
     // and rebuild the input's FileList from it — photos can be added in
     // several batches and everything previewed still submits.
+    // Each photo is shrunk to 100KB as it is added; Save waits for any still
+    // being shrunk (see image-compress.js).
     addFiles(fileList) {
-        Array.from(fileList).forEach((file) => this.newFiles.push({
-            file,
-            url: URL.createObjectURL(file),
-        }));
-        this.syncInput();
+        const input = this.$refs.galleryInput;
+        const job = Promise.all(Array.from(fileList).map(async (original) => {
+            let file = original;
+            try {
+                file = await compressImage(original, Number(input.dataset.compress) || 100);
+            } catch (e) {
+                console.error('Image compression failed', e);
+            }
+            this.newFiles.push({ file, url: URL.createObjectURL(file) });
+        })).then(() => this.syncInput());
+        input.dispatchEvent(new CustomEvent('compress-pending', { bubbles: true, detail: job }));
     },
 
     syncInput() {
