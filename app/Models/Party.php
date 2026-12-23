@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Services\LedgerService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 class Party extends Model
 {
@@ -45,6 +46,14 @@ class Party extends Model
     {
         static::created(function (Party $party) {
             $party->postOpeningBalanceToLedger();
+        });
+
+        // Editing the opening figure (or who the party is) re-states it in
+        // the ledger: the old entry is reversed and the new one posted.
+        static::updated(function (Party $party) {
+            if ($party->wasChanged(['opening_balance', 'opening_balance_type', 'is_customer', 'is_supplier'])) {
+                $party->restateOpeningBalanceInLedger();
+            }
         });
     }
 
@@ -93,6 +102,44 @@ class Party extends Model
      * needed. `App\Console\Commands\BackfillPartyOpeningBalances` covers
      * parties created before this existed.
      */
+    /**
+     * Brings the ledger in line with the opening balance as it stands now.
+     * The ledger is append-only (voucher numbers count entries), so what an
+     * earlier opening entry posted is undone by a reversing entry, then the
+     * current figure is posted fresh. A no-op when they already agree.
+     */
+    public function restateOpeningBalanceInLedger(): void
+    {
+        DB::transaction(function () {
+            $openingIds = LedgerTransaction::where('type', 'opening_balance')
+                ->where('reference_type', $this->getMorphClass())
+                ->where('reference_id', $this->id)
+                ->pluck('id');
+
+            $posted = LedgerTransactionLine::whereIn('ledger_transaction_id', $openingIds)
+                ->selectRaw('ledger_account_id, party_id, SUM(debit) - SUM(credit) as net')
+                ->groupBy('ledger_account_id', 'party_id')
+                ->get()
+                ->filter(fn ($row) => abs((float) $row->net) > 0.004);
+
+            if ($posted->isNotEmpty()) {
+                LedgerService::post([
+                    'type' => 'opening_balance',
+                    'narration' => "Opening balance for {$this->name} changed — earlier figure reversed",
+                    'reference' => $this,
+                    'lines' => $posted->map(fn ($row) => [
+                        'account' => LedgerAccount::findOrFail($row->ledger_account_id),
+                        'party_id' => $row->party_id,
+                        'debit' => (float) $row->net < 0 ? round(-(float) $row->net, 2) : 0,
+                        'credit' => (float) $row->net > 0 ? round((float) $row->net, 2) : 0,
+                    ])->values()->all(),
+                ]);
+            }
+
+            $this->postOpeningBalanceToLedger();
+        });
+    }
+
     public function postOpeningBalanceToLedger(): void
     {
         $amount = round((float) $this->opening_balance, 2);
