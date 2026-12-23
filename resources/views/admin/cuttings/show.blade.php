@@ -90,6 +90,18 @@
                             <div>
                                 <span class="block text-xl font-bold text-slate-800">{{ $label }}</span>
                                 <span class="block text-sm text-slate-500">{{ $qty($t['cutting']) }} {{ __('pcs cut') }}</span>
+                                {{-- This size's own lot — what its label carries and sales scan. --}}
+                                @php
+                                    $sizeLot = $order->lot;
+                                @endphp
+                                <span class="mt-1.5 inline-flex items-center gap-1.5 rounded-md bg-brand-50 px-2 py-0.5 text-xs ring-1 ring-brand-100">
+                                    <span class="font-semibold uppercase tracking-wide text-brand-400">{{ __('Lot no') }}</span>
+                                    @if ($sizeLot)
+                                    <a href="{{ route('lots.show', $sizeLot) }}" class="font-mono font-bold text-brand-800 hover:underline">{{ $sizeLot->lot_no }}</a>
+                                    @else
+                                    <span class="font-mono font-bold text-brand-800">{{ $order->production_no }}</span>
+                                    @endif
+                                </span>
                             </div>
                             @if (! $order->isOpen())
                             <span class="rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-emerald-200">{{ __('Completed') }}</span>

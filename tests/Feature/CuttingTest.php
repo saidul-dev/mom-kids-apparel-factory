@@ -277,7 +277,9 @@ class CuttingTest extends TestCase
         $cutting = Cutting::sole();
 
         $this->get(route('cuttings.create', ['site_id' => $this->factory->id]))->assertOk()->assertSee('Cotton Fabric');
-        $this->get(route('cuttings.show', $cutting))->assertOk()->assertSee('FRK-01')->assertSee('16-18-20')->assertSee('No costing yet');
+        $this->get(route('cuttings.show', $cutting))->assertOk()->assertSee('FRK-01')->assertSee('16-18-20')->assertSee('No costing yet')
+            // Each size shows the lot no it is sold by.
+            ->assertSee('FRK-01-14-16')->assertSee('FRK-01-16-18-20')->assertSee('Lot no');
         $this->get(route('production-orders.costing.edit', $this->lot('14-16')))->assertOk()->assertSee('False Fabric');
 
         $supervisor = User::factory()->create();

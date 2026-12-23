@@ -1960,5 +1960,6 @@
     "Lot :lot not found.": "লট :lot পাওয়া যায়নি।",
     "Pay Supplier": "সাপ্লায়ারকে পেমেন্ট",
     "Supplier due (all purchases)": "সাপ্লায়ারের বাকি (সব ক্রয়)",
-    "Paid up": "সব পরিশোধিত"
+    "Paid up": "সব পরিশোধিত",
+    "Lot no": "লট নং"
 }
