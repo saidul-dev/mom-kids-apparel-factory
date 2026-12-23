@@ -23,6 +23,12 @@
                 <h2 class="text-2xl font-bold text-brand-900">{{ __('Production Dashboard') }}</h2>
                 <p class="text-sm text-slate-500 mt-0.5">{{ __('Cutting → Sewing → Finishing → Blister / Poly → Finished stock') }}</p>
             </div>
+            <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('cuttings.index') }}"
+               class="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">
+                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0ZM3.75 12h.007v.008H3.75V12Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Zm-.375 5.25h.007v.008H3.75v-.008Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z"/></svg>
+                {{ __('Cuttings') }}
+            </a>
             @can('production.create')
             <a href="{{ route('cuttings.create') }}"
                class="inline-flex items-center gap-2 rounded-lg bg-brand-800 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
@@ -30,6 +36,7 @@
                 {{ __('New Production') }}
             </a>
             @endcan
+            </div>
         </div>
     </x-slot>
 

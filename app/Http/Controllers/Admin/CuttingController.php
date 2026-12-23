@@ -47,10 +47,61 @@ class CuttingController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:production.view', only: ['show']),
+            new Middleware('permission:production.view', only: ['index', 'show']),
             new Middleware('permission:production.create', only: ['create', 'store', 'updateFabricImage', 'updateDesignImage']),
             new Middleware('permission:production.approve', only: ['editCosting', 'updateCosting']),
         ];
+    }
+
+    /**
+     * Every cutting, newest first: item, its lot series, sizes, pieces and
+     * how far they have got. Search by cutting no, lot no or item.
+     */
+    public function index(Request $request)
+    {
+        $sites = Site::where('status', true)->orderBy('name')->get();
+        $siteId = $this->dutySiteId($request);
+        $search = trim((string) $request->get('q'));
+
+        $cuttings = Cutting::with([
+            'site', 'product', 'createdBy',
+            'fabrics.product.stockUnit', 'fabrics.productVariant.attributeValues',
+            'productionOrders.productVariant.attributeValues', 'productionOrders.lot', 'productionOrders.costLines',
+        ])
+            ->when($siteId, fn ($q) => $q->where('site_id', $siteId))
+            ->when($search !== '', fn ($q) => $q->where(function ($q) use ($search) {
+                $q->where('cutting_no', 'like', "%{$search}%")
+                    ->orWhereHas('product', fn ($q) => $q->where('name', 'like', "%{$search}%"))
+                    ->orWhereHas('productionOrders', fn ($q) => $q->where('production_no', 'like', "%{$search}%"));
+            }))
+            ->orderByDesc('cutting_date')
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        // Pieces at each stage, per cutting, in one query.
+        $sums = DB::table('production_stage_entries')
+            ->join('production_orders', 'production_orders.id', '=', 'production_stage_entries.production_order_id')
+            ->whereIn('production_orders.cutting_id', $cuttings->pluck('id'))
+            ->selectRaw('production_orders.cutting_id, production_stage_entries.stage, SUM(production_stage_entries.quantity) as total')
+            ->groupBy('production_orders.cutting_id', 'production_stage_entries.stage')
+            ->get()
+            ->groupBy('cutting_id');
+
+        $totals = $cuttings->getCollection()->mapWithKeys(function (Cutting $cutting) use ($sums) {
+            $s = ($sums[$cutting->id] ?? collect())->pluck('total', 'stage');
+
+            return [$cutting->id => collect(ProductionOrder::STAGES)->map(fn ($l, $stage) => (float) ($s[$stage] ?? 0))->all()];
+        });
+
+        return view('admin.cuttings.index', [
+            'cuttings' => $cuttings,
+            'totals' => $totals,
+            'sites' => $sites,
+            'siteId' => $siteId,
+            'search' => $search,
+            'seesCost' => $request->user()->can('production.approve'),
+        ]);
     }
 
     public function create(Request $request)

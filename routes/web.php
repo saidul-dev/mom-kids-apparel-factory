@@ -132,6 +132,7 @@ Route::prefix('admin')->group(function () {
         Route::post('/production-orders/{productionOrder}/complete', [ProductionOrderController::class, 'complete'])->name('production-orders.complete');
 
         // Cutting: one item, several sizes — each size becomes a production lot.
+        Route::get('/cuttings', [CuttingController::class, 'index'])->name('cuttings.index');
         Route::get('/cuttings/create', [CuttingController::class, 'create'])->name('cuttings.create');
         Route::post('/cuttings', [CuttingController::class, 'store'])->name('cuttings.store');
         Route::get('/cuttings/{cutting}', [CuttingController::class, 'show'])->name('cuttings.show');

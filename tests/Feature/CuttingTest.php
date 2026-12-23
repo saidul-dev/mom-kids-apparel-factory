@@ -315,4 +315,36 @@ class CuttingTest extends TestCase
             ->assertRedirect(route('cuttings.show', $cutting));
         $this->get(route('cuttings.show', $cutting))->assertOk()->assertSee('costing: '.$small->id, false);
     }
+
+    public function test_the_cuttings_list_shows_every_cutting_with_its_progress(): void
+    {
+        $this->cut()->assertSessionHasNoErrors();
+        $this->cut(['cutting_date' => '2026-12-23'])->assertSessionHasNoErrors();
+        $this->post(route('production-orders.stages.store', $this->lot('14-16')), ['stage' => 'sewing', 'quantity' => 30, 'entry_date' => '2026-12-23']);
+
+        $this->get(route('cuttings.index'))->assertOk()
+            ->assertSeeInOrder(['CUT-000002', 'CUT-000001'])         // newest first
+            ->assertSee('FRK-01')->assertSee('FRK-02')                 // lot series
+            ->assertSee('Frock')
+            ->assertSee('14-16')->assertSee('16-18-20')
+            ->assertSee('200')                                         // pcs cut per cutting
+            ->assertSee('Cotton Fabric')
+            ->assertSee(route('cuttings.show', Cutting::where('cutting_no', 'CUT-000001')->sole()), false);
+
+        // Each row opens the cutting: a View button, and a click anywhere on the row.
+        $url = route('cuttings.show', Cutting::where('cutting_no', 'CUT-000001')->sole());
+        $this->get(route('cuttings.index'))
+            ->assertSee('data-href="'.$url.'"', false)
+            ->assertSeeInOrder(['href="'.$url.'"', 'View'], false);
+
+        // Search by cutting no, lot no or item.
+        $this->get(route('cuttings.index', ['q' => 'CUT-000002']))->assertOk()->assertSee('CUT-000002')->assertDontSee('CUT-000001');
+        $this->get(route('cuttings.index', ['q' => 'FRK-01']))->assertOk()->assertSee('CUT-000001')->assertDontSee('CUT-000002');
+        $this->get(route('cuttings.index', ['q' => 'nothing-like-this']))->assertOk()->assertSee('No cuttings yet.');
+    }
+
+    public function test_the_sidebar_links_to_the_cuttings_list(): void
+    {
+        $this->get(route('production-orders.index'))->assertOk()->assertSee('href="'.route('cuttings.index').'"', false);
+    }
 }

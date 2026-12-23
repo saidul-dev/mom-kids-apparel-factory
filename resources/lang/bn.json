@@ -1961,5 +1961,11 @@
     "Pay Supplier": "সাপ্লায়ারকে পেমেন্ট",
     "Supplier due (all purchases)": "সাপ্লায়ারের বাকি (সব ক্রয়)",
     "Paid up": "সব পরিশোধিত",
-    "Lot no": "লট নং"
+    "Lot no": "লট নং",
+    "Cuttings": "কাটিং তালিকা",
+    "Every cutting with its sizes, lots and progress": "প্রতিটি কাটিং — সাইজ, লট আর অগ্রগতি",
+    "Search cutting no, lot no or item": "কাটিং নং, লট নং বা পণ্য খুঁজুন",
+    "No cuttings yet.": "এখনো কোনো কাটিং নেই।",
+    "All sizes costed": "সব সাইজের কস্টিং হয়েছে",
+    ":done of :all sizes costed": ":all টির মধ্যে :done টি সাইজের কস্টিং হয়েছে"
 }
