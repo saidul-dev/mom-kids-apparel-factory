@@ -109,13 +109,14 @@ class PurchaseTest extends TestCase
         ]);
         $purchase = Purchase::firstOrFail();
 
-        $payUrl = route('payments.create', ['party_id' => $this->supplier->id, 'amount' => '4000.00', 'note' => 'PUR-000001']);
+        // Paying is done right on the purchase, for what is due on it.
         $this->get(route('purchases.show', $purchase))->assertOk()
             ->assertSee('Pay Supplier')
             ->assertSee('4,000.00')
-            ->assertSee(e($payUrl), false);
+            ->assertSee('action="'.route('purchases.payments.store', $purchase).'"', false);
 
-        // The payment form opens with the supplier, amount and purchase no filled in.
+        // The payments page still opens filled in from a link.
+        $payUrl = route('payments.create', ['party_id' => $this->supplier->id, 'amount' => '4000.00', 'note' => 'PUR-000001']);
         $this->get($payUrl)->assertOk()
             ->assertSee('name="party_id" value="'.$this->supplier->id.'"', false)
             ->assertSee('value="4000.00"', false)
@@ -136,5 +137,72 @@ class PurchaseTest extends TestCase
         $this->get(route('purchases.show', Purchase::firstOrFail()))->assertOk()
             ->assertSee('Paid up')
             ->assertDontSee('Pay Supplier');
+    }
+
+    private function purchaseWithPayment(array $payment)
+    {
+        return $this->actingAs($this->admin)->post(route('purchases.store'), $payment + [
+            'site_id' => $this->factory->id, 'party_id' => $this->supplier->id, 'purchase_date' => '2026-10-01',
+            'items' => [['item' => "product-{$this->fabric->id}", 'quantity' => 10, 'unit_cost' => 400]],
+        ]);
+    }
+
+    public function test_a_part_payment_made_with_the_purchase_is_paid_out_and_the_rest_left_due(): void
+    {
+        $cash = \App\Models\LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->purchaseWithPayment(['payment_status' => 'partial', 'paid_amount' => 1500, 'ledger_account_id' => $cash->id])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $purchase = Purchase::sole();
+
+        $payment = \App\Models\Payment::sole();
+        $this->assertSame($purchase->id, $payment->purchase_id);
+        $this->assertEquals(1500, $purchase->paidAmount());
+        $this->assertEquals(2500, $purchase->dueAmount());
+        $this->assertEquals(2500, $this->supplier->payableBalance());
+
+        $this->get(route('purchases.show', $purchase))->assertOk()
+            ->assertSee('Partially paid')->assertSee('1,500.00')->assertSee('2,500.00')->assertSee($payment->payment_no);
+    }
+
+    public function test_a_fully_paid_purchase_pays_the_total_and_a_due_one_pays_nothing(): void
+    {
+        $cash = \App\Models\LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->purchaseWithPayment(['payment_status' => 'paid', 'ledger_account_id' => $cash->id])->assertSessionHasNoErrors();
+        $this->assertEquals(4000, (float) \App\Models\Payment::sole()->amount);
+        $this->assertSame('paid', Purchase::sole()->paymentStatus());
+
+        $this->purchaseWithPayment(['payment_status' => 'due'])->assertSessionHasNoErrors();
+        $this->assertSame(1, \App\Models\Payment::count());
+
+        $this->purchaseWithPayment(['payment_status' => 'partial', 'paid_amount' => 4000, 'ledger_account_id' => $cash->id])
+            ->assertSessionHasErrors('paid_amount');
+        $this->purchaseWithPayment(['payment_status' => 'paid'])->assertSessionHasErrors('ledger_account_id');
+        $this->assertSame(2, Purchase::count());
+    }
+
+    public function test_a_payment_made_later_on_the_purchase_page_or_from_payments_counts_on_the_purchase(): void
+    {
+        $cash = \App\Models\LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+        $this->purchaseWithPayment([])->assertSessionHasNoErrors();
+        $purchase = Purchase::sole();
+
+        $this->post(route('purchases.payments.store', $purchase), [
+            'amount' => 1000, 'ledger_account_id' => $cash->id, 'payment_date' => '2026-10-03',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('purchases.show', $purchase));
+        $this->post(route('purchases.payments.store', $purchase), [
+            'amount' => 3500, 'ledger_account_id' => $cash->id, 'payment_date' => '2026-10-03',
+        ])->assertSessionHasErrors('amount');
+        $this->assertEquals(1000, $purchase->fresh()->paidAmount());
+
+        // From Accounts → Payments, against this purchase.
+        $this->get(route('payments.create', ['party_id' => $this->supplier->id]))->assertOk()
+            ->assertSee('name="purchase_id"', false)->assertSee($purchase->purchase_no);
+        $this->post(route('payments.store'), [
+            'party_id' => $this->supplier->id, 'ledger_account_id' => $cash->id, 'amount' => 3000,
+            'payment_date' => '2026-10-04', 'purchase_id' => $purchase->id,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('paid', $purchase->fresh()->paymentStatus());
     }
 }

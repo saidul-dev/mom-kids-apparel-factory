@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksPayments;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\MorphOne;
  */
 class Purchase extends Model
 {
+    use TracksPayments;
+
     protected $fillable = [
         'purchase_no',
         'site_id',
@@ -50,6 +53,17 @@ class Purchase extends Model
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseItem::class);
+    }
+
+    /** Payments made to the supplier for this purchase (with it, or later). */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+
+    public function settlements(): HasMany
+    {
+        return $this->payments();
     }
 
     public function createdBy(): BelongsTo

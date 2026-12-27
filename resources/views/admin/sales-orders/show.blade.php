@@ -61,6 +61,16 @@
             </div>
         </div>
 
+        @if ($order->status !== 'cancelled' && $order->dueAmount() > 0)
+        @can('sales.create')
+        <!-- Money received after the order was taken -->
+        <div class="mt-5 border-t border-slate-100 pt-5">
+            <x-settle-form :action="route('sales-orders.payments.store', $order)" :due="$order->dueAmount()" :accounts="$accounts"
+                           date-name="collection_date" :button-label="__('Receive Payment')" :account-label="__('Received in')" />
+        </div>
+        @endcan
+        @endif
+
         @if ($order->status === 'pending')
         <div class="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-5">
             @can('sales.approve')

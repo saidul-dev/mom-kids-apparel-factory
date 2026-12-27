@@ -1985,5 +1985,15 @@
     "Amount received": "যত টাকা পেয়েছেন",
     "Received in": "টাকা কোথায় জমা হলো",
     "Scan or pick a lot to add it to the order.": "অর্ডারে যোগ করতে একটি লট স্ক্যান করুন বা বেছে নিন।",
-    "A part payment is more than 0 and less than the order total (:total).": "আংশিক পরিশোধ ০-এর বেশি এবং অর্ডারের মোট (:total)-এর কম হতে হবে।"
+    "A part payment is more than 0 and less than the order total (:total).": "আংশিক পরিশোধ ০-এর বেশি এবং অর্ডারের মোট (:total)-এর কম হতে হবে।",
+    "Receive Payment": "টাকা গ্রহণ",
+    "due": "বাকি",
+    "Against order (optional)": "কোন অর্ডারের টাকা (ঐচ্ছিক)",
+    "Not for a particular order": "নির্দিষ্ট কোনো অর্ডারের না",
+    "Picked, the money shows as paid on that order.": "বেছে নিলে টাকাটা ওই অর্ডারে পরিশোধ হিসেবে দেখাবে।",
+    "Against purchase (optional)": "কোন পারচেজের টাকা (ঐচ্ছিক)",
+    "Not for a particular purchase": "নির্দিষ্ট কোনো পারচেজের না",
+    "Picked, the money shows as paid on that purchase.": "বেছে নিলে টাকাটা ওই পারচেজে পরিশোধ হিসেবে দেখাবে।",
+    "Search above and pick an item to add it.": "উপরে খুঁজে একটি আইটেম বেছে নিলে এখানে যোগ হবে।",
+    "What is not paid now stays on the supplier's payable balance — pay it later from this purchase or Accounts → Payments.": "এখন যা দেওয়া হলো না তা সাপ্লায়ারের পাওনায় থাকবে — পরে এই পারচেজ থেকে বা অ্যাকাউন্টস → পেমেন্ট থেকে দিন।"
 }

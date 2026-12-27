@@ -32,7 +32,8 @@ class SalesOrderController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('permission:sales.view', only: ['index', 'show']),
-            new Middleware('permission:sales.create', only: ['create', 'store', 'lotLookup']),
+            // Taking money for an order is part of selling, like taking it with the order.
+            new Middleware('permission:sales.create', only: ['create', 'store', 'lotLookup', 'receivePayment']),
             new Middleware('permission:sales.approve', only: ['deliver']),
             new Middleware('permission:sales.edit', only: ['cancel']),
         ];
@@ -198,8 +199,9 @@ class SalesOrderController extends Controller implements HasMiddleware
      * Book the money as a collection from the customer. Taken before
      * delivery it leaves them in credit; delivery's bill then nets it off.
      */
-    protected function collect(SalesOrder $order, Party $party, LedgerAccount $account, float $amount): Collection
+    protected function collect(SalesOrder $order, Party $party, LedgerAccount $account, float $amount, ?string $date = null): Collection
     {
+        $date ??= $order->order_date->toDateString();
         $collection = Collection::create([
             'collection_no' => 'PENDING',
             'party_id' => $party->id,
@@ -207,15 +209,15 @@ class SalesOrderController extends Controller implements HasMiddleware
             'ledger_account_id' => $account->id,
             'amount' => $amount,
             'waiver' => 0,
-            'collection_date' => $order->order_date,
-            'note' => "With order {$order->order_no}",
+            'collection_date' => $date,
+            'note' => "For order {$order->order_no}",
             'created_by' => Auth::id(),
         ]);
         $collection->update(['collection_no' => 'COL-'.str_pad($collection->id, 6, '0', STR_PAD_LEFT)]);
 
         LedgerService::post([
             'type' => 'payment_in',
-            'date' => $order->order_date->toDateString(),
+            'date' => $date,
             'site_id' => $account->site_id ?? $order->site_id,
             'narration' => "Collection from {$party->name} ({$collection->collection_no}) with order {$order->order_no}",
             'reference' => $collection,
@@ -263,7 +265,10 @@ class SalesOrderController extends Controller implements HasMiddleware
                 : StockMovement::balanceFor($item->product_id, $item->product_variant_id, $salesOrder->site_id),
         ]);
 
-        return view('admin.sales-orders.show', ['order' => $salesOrder, 'balances' => $balances]);
+        $accounts = LedgerAccount::where('group', 'cash_bank')->where('status', true)
+            ->orderByRaw("code = 'cash_in_hand' desc")->orderBy('name')->get(['id', 'name']);
+
+        return view('admin.sales-orders.show', ['order' => $salesOrder, 'balances' => $balances, 'accounts' => $accounts]);
     }
 
     /**
@@ -363,6 +368,35 @@ class SalesOrderController extends Controller implements HasMiddleware
         });
 
         return back()->with('success', "Order {$salesOrder->order_no} delivered — {$salesOrder->party->name} billed ".number_format($salesOrder->total, 2).'.');
+    }
+
+    /** Money received for the order after it was taken — part or all of what is due. */
+    public function receivePayment(Request $request, SalesOrder $salesOrder)
+    {
+        if ($salesOrder->status === 'cancelled') {
+            return back()->with('error', 'A cancelled order takes no payment.');
+        }
+
+        $due = $salesOrder->dueAmount();
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:'.$due],
+            'ledger_account_id' => ['required', 'integer'],
+            'collection_date' => ['required', 'date'],
+        ], [
+            'amount.max' => 'Only '.number_format($due, 2).' is due on this order.',
+        ]);
+
+        $account = LedgerAccount::where('group', 'cash_bank')->where('status', true)->find($validated['ledger_account_id']);
+        if (! $account) {
+            throw ValidationException::withMessages(['ledger_account_id' => 'Pick where the money was received (cash or bank).']);
+        }
+
+        $collection = DB::transaction(fn () => $this->collect(
+            $salesOrder, $salesOrder->party, $account, round((float) $validated['amount'], 2), $validated['collection_date']
+        ));
+
+        return redirect()->route('sales-orders.show', $salesOrder)
+            ->with('success', "Payment {$collection->collection_no} of ".number_format($collection->amount, 2).' received — '.number_format($salesOrder->dueAmount(), 2).' still due.');
     }
 
     public function cancel(SalesOrder $salesOrder)

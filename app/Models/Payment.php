@@ -11,6 +11,7 @@ class Payment extends Model
     protected $fillable = [
         'payment_no',
         'party_id',
+        'purchase_id',
         'ledger_account_id',
         'amount',
         'payment_date',
@@ -42,5 +43,10 @@ class Payment extends Model
     public function ledgerTransaction(): MorphOne
     {
         return $this->morphOne(LedgerTransaction::class, 'reference');
+    }
+
+    public function purchase(): BelongsTo
+    {
+        return $this->belongsTo(Purchase::class);
     }
 }

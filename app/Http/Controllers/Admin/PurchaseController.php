@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\ResolvesStockItems;
 use App\Http\Controllers\Controller;
+use App\Models\LedgerAccount;
 use App\Models\Lot;
 use App\Models\Party;
+use App\Models\Payment;
 use App\Models\Purchase;
 use App\Models\Site;
 use App\Models\StockMovement;
@@ -15,6 +17,7 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -30,7 +33,8 @@ class PurchaseController extends Controller implements HasMiddleware
     {
         return [
             new Middleware('permission:inventory.view', only: ['index', 'show']),
-            new Middleware('permission:inventory.create', only: ['create', 'store']),
+            // Paying for a purchase is part of buying, like paying with it.
+            new Middleware('permission:inventory.create', only: ['create', 'store', 'pay']),
         ];
     }
 
@@ -60,7 +64,9 @@ class PurchaseController extends Controller implements HasMiddleware
 
         $itemOptions = $site ? $this->stockItemOptions($site->id) : collect();
 
-        return view('admin.purchases.create', compact('sites', 'suppliers', 'site', 'itemOptions'));
+        $accounts = $this->cashAccounts();
+
+        return view('admin.purchases.create', compact('sites', 'suppliers', 'site', 'itemOptions', 'accounts'));
     }
 
     public function store(Request $request)
@@ -76,6 +82,10 @@ class PurchaseController extends Controller implements HasMiddleware
             'items.*.item' => ['required', 'string', 'distinct'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.0001'],
             'items.*.unit_cost' => ['required', 'numeric', 'min:0'],
+            // Money paid with the purchase: nothing, part of it, or all of it.
+            'payment_status' => ['nullable', Rule::in(['due', 'partial', 'paid'])],
+            'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'ledger_account_id' => ['nullable', 'integer'],
         ]);
 
         $party = Party::findOrFail($validated['party_id']);
@@ -111,8 +121,9 @@ class PurchaseController extends Controller implements HasMiddleware
         // Spread the header discount across lines pro-rata so each item's
         // stocked cost reflects what was actually paid for it.
         $costFactor = $subtotal > 0 ? $total / $subtotal : 0;
+        [$paid, $account] = $this->paymentMade($validated, $total);
 
-        $purchase = DB::transaction(function () use ($validated, $rows, $subtotal, $discount, $total, $costFactor, $party) {
+        $purchase = DB::transaction(function () use ($validated, $rows, $subtotal, $discount, $total, $costFactor, $party, $paid, $account) {
             $purchase = Purchase::create([
                 'purchase_no' => 'PENDING',
                 'site_id' => $validated['site_id'],
@@ -181,6 +192,10 @@ class PurchaseController extends Controller implements HasMiddleware
                 ]);
             }
 
+            if ($paid > 0) {
+                $this->payFor($purchase, $account, $paid, $validated['purchase_date']);
+            }
+
             return $purchase;
         });
 
@@ -191,7 +206,7 @@ class PurchaseController extends Controller implements HasMiddleware
     public function show(Purchase $purchase)
     {
         $purchase->load([
-            'site', 'party', 'createdBy', 'ledgerTransaction',
+            'site', 'party', 'createdBy', 'ledgerTransaction', 'payments',
             'items.product.stockUnit', 'items.productVariant.attributeValues',
         ]);
 
@@ -201,6 +216,99 @@ class PurchaseController extends Controller implements HasMiddleware
         $supplierDue = $purchase->party->payableBalance();
         $suggestedPay = round(min((float) $purchase->total, $supplierDue), 2);
 
-        return view('admin.purchases.show', compact('purchase', 'supplierDue', 'suggestedPay'));
+        $accounts = $this->cashAccounts();
+
+        return view('admin.purchases.show', compact('purchase', 'supplierDue', 'suggestedPay', 'accounts'));
+    }
+
+    /** Money paid to the supplier for this purchase after it was entered. */
+    public function pay(Request $request, Purchase $purchase)
+    {
+        $due = $purchase->dueAmount();
+        $validated = $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01', 'max:'.$due],
+            'ledger_account_id' => ['required', 'integer'],
+            'payment_date' => ['required', 'date'],
+        ], [
+            'amount.max' => 'Only '.number_format($due, 2).' is due on this purchase.',
+        ]);
+
+        $account = $this->cashAccounts()->firstWhere('id', (int) $validated['ledger_account_id']);
+        if (! $account) {
+            throw ValidationException::withMessages(['ledger_account_id' => 'Pick where the money was paid from (cash or bank).']);
+        }
+
+        $payment = DB::transaction(fn () => $this->payFor(
+            $purchase, $account, round((float) $validated['amount'], 2), $validated['payment_date']
+        ));
+
+        return redirect()->route('purchases.show', $purchase)
+            ->with('success', "Payment {$payment->payment_no} of ".number_format($payment->amount, 2).' made — '.number_format($purchase->dueAmount(), 2).' still due.');
+    }
+
+    /** Cash and bank accounts, Cash in Hand first. */
+    protected function cashAccounts()
+    {
+        return LedgerAccount::where('group', 'cash_bank')->where('status', true)
+            ->orderByRaw("code = 'cash_in_hand' desc")->orderBy('name')->get(['id', 'name', 'site_id']);
+    }
+
+    /**
+     * What was paid with the purchase and from which cash/bank account.
+     *
+     * @return array{0: float, 1: ?LedgerAccount}
+     */
+    protected function paymentMade(array $validated, float $total): array
+    {
+        $status = $validated['payment_status'] ?? 'due';
+        if ($status === 'due' || $total <= 0) {
+            return [0.0, null];
+        }
+
+        $paid = $status === 'paid' ? $total : round((float) ($validated['paid_amount'] ?? 0), 2);
+        if ($status === 'partial' && ($paid <= 0 || $paid >= $total)) {
+            throw ValidationException::withMessages([
+                'paid_amount' => 'A part payment is more than 0 and less than the purchase total ('.number_format($total, 2).').',
+            ]);
+        }
+
+        $account = $this->cashAccounts()->firstWhere('id', (int) ($validated['ledger_account_id'] ?? 0));
+        if (! $account) {
+            throw ValidationException::withMessages(['ledger_account_id' => 'Pick where the money was paid from (cash or bank).']);
+        }
+
+        return [$paid, $account];
+    }
+
+    /** Pay the supplier against this purchase: Debit Payable / Credit Cash or Bank. */
+    protected function payFor(Purchase $purchase, LedgerAccount $account, float $amount, string $date): Payment
+    {
+        $party = $purchase->party;
+        $payment = Payment::create([
+            'payment_no' => 'PENDING',
+            'party_id' => $party->id,
+            'purchase_id' => $purchase->id,
+            'ledger_account_id' => $account->id,
+            'amount' => $amount,
+            'payment_date' => $date,
+            'note' => "For purchase {$purchase->purchase_no}",
+            'created_by' => Auth::id(),
+        ]);
+        $payment->update(['payment_no' => 'PMT-'.str_pad($payment->id, 6, '0', STR_PAD_LEFT)]);
+
+        LedgerService::post([
+            'type' => 'payment_out',
+            'date' => $date,
+            'site_id' => $account->site_id ?? $purchase->site_id,
+            'narration' => "Payment to {$party->name} ({$payment->payment_no}) for purchase {$purchase->purchase_no}",
+            'reference' => $payment,
+            'created_by' => Auth::id(),
+            'lines' => [
+                ['account' => 'accounts_payable', 'party_id' => $party->id, 'debit' => $amount],
+                ['account' => $account, 'credit' => $amount],
+            ],
+        ]);
+
+        return $payment;
     }
 }

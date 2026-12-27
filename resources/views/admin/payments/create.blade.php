@@ -68,6 +68,26 @@
                         </div>
                     </div>
 
+                    @if ($purchases->isNotEmpty())
+                    <div>
+                        <x-input-label for="purchase_id" :value="__('Against purchase (optional)')" />
+                        @php
+                            $pickedPurchase = (int) old('purchase_id', request('purchase_id'));
+                        @endphp
+                        <select id="purchase_id" name="purchase_id"
+                                class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
+                            <option value="">{{ __('Not for a particular purchase') }}</option>
+                            @foreach ($purchases as $pu)
+                            <option value="{{ $pu->id }}" @selected($pickedPurchase === $pu->id)>
+                                {{ $pu->purchase_no }} · {{ $pu->date->format('d M, Y') }} · {{ __('due') }} {{ number_format($pu->due, 2) }}
+                            </option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 text-xs text-slate-400">{{ __('Picked, the money shows as paid on that purchase.') }}</p>
+                        <x-input-error class="mt-2" :messages="$errors->get('purchase_id')" />
+                    </div>
+                    @endif
+
                     <div>
                         <x-input-label for="reference_no" :value="__('Reference No. (optional)')" />
                         <x-text-input id="reference_no" name="reference_no" type="text" class="mt-1 block w-full"

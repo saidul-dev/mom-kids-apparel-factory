@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\TracksPayments;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,6 +16,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
  */
 class SalesOrder extends Model
 {
+    use TracksPayments;
+
     public const STATUSES = ['pending', 'delivered', 'cancelled'];
 
     protected $fillable = [
@@ -61,26 +64,9 @@ class SalesOrder extends Model
         return $this->hasMany(Collection::class);
     }
 
-    public function paidAmount(): float
+    public function settlements(): HasMany
     {
-        return round((float) $this->collections()->sum('amount'), 2);
-    }
-
-    public function dueAmount(): float
-    {
-        return max(round((float) $this->total - $this->paidAmount(), 2), 0);
-    }
-
-    /** paid, partial or due. */
-    public function paymentStatus(): string
-    {
-        $paid = $this->paidAmount();
-
-        return match (true) {
-            $paid <= 0 => 'due',
-            $paid + 0.004 >= (float) $this->total => 'paid',
-            default => 'partial',
-        };
+        return $this->collections();
     }
 
     public function createdBy(): BelongsTo

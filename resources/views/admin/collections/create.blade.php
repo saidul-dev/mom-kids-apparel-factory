@@ -68,6 +68,26 @@
                         </div>
                     </div>
 
+                    @if ($orders->isNotEmpty())
+                    <div>
+                        <x-input-label for="sales_order_id" :value="__('Against order (optional)')" />
+                        @php
+                            $pickedOrder = (int) old('sales_order_id', request('sales_order_id'));
+                        @endphp
+                        <select id="sales_order_id" name="sales_order_id"
+                                class="mt-1 block w-full rounded-lg border-slate-300 text-sm focus:border-accent-500 focus:ring-accent-500">
+                            <option value="">{{ __('Not for a particular order') }}</option>
+                            @foreach ($orders as $o)
+                            <option value="{{ $o->id }}" @selected($pickedOrder === $o->id)>
+                                {{ $o->order_no }} · {{ $o->date->format('d M, Y') }} · {{ __('due') }} {{ number_format($o->due, 2) }}
+                            </option>
+                            @endforeach
+                        </select>
+                        <p class="mt-1 text-xs text-slate-400">{{ __('Picked, the money shows as paid on that order.') }}</p>
+                        <x-input-error class="mt-2" :messages="$errors->get('sales_order_id')" />
+                    </div>
+                    @endif
+
                     @if ($receivable > 0)
                     <div class="rounded-xl bg-slate-50 p-4 ring-1 ring-slate-100">
                         <div class="flex flex-wrap items-end justify-between gap-2">

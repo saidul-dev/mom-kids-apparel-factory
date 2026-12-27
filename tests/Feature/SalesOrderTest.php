@@ -250,4 +250,69 @@ class SalesOrderTest extends TestCase
         $this->orderWithPayment(['payment_status' => 'paid', 'ledger_account_id' => $cash->id])->assertSessionHasNoErrors();
         $this->assertSame(1, \App\Models\Collection::count());
     }
+
+    public function test_a_payment_received_later_on_the_order_page_counts_on_the_order(): void
+    {
+        $cash = LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+        $order = $this->order(20); // total 4500
+
+        $this->get(route('sales-orders.show', $order))->assertOk()
+            ->assertSee('Receive Payment')->assertSee('Not paid');
+
+        $this->post(route('sales-orders.payments.store', $order), [
+            'amount' => 2000, 'ledger_account_id' => $cash->id, 'collection_date' => '2026-10-07',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('sales-orders.show', $order));
+
+        $order->refresh();
+        $this->assertEquals(2000, $order->paidAmount());
+        $this->assertEquals(2500, $order->dueAmount());
+        $this->assertSame('2026-10-07', \App\Models\Collection::sole()->collection_date->toDateString());
+        $this->assertEquals(2000, $this->balance('cash_in_hand'));
+
+        // More than is due is refused; the rest clears it.
+        $this->post(route('sales-orders.payments.store', $order), [
+            'amount' => 2600, 'ledger_account_id' => $cash->id, 'collection_date' => '2026-10-08',
+        ])->assertSessionHasErrors('amount');
+        $this->post(route('sales-orders.payments.store', $order), [
+            'amount' => 2500, 'ledger_account_id' => $cash->id, 'collection_date' => '2026-10-08',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('paid', $order->fresh()->paymentStatus());
+        $this->get(route('sales-orders.show', $order))->assertOk()->assertDontSee('Receive Payment');
+    }
+
+    public function test_a_cancelled_order_takes_no_payment(): void
+    {
+        $cash = LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+        $order = $this->order(20);
+        $this->post(route('sales-orders.cancel', $order));
+
+        $this->post(route('sales-orders.payments.store', $order), [
+            'amount' => 100, 'ledger_account_id' => $cash->id, 'collection_date' => '2026-10-07',
+        ])->assertSessionHas('error');
+        $this->assertSame(0, \App\Models\Collection::count());
+    }
+
+    public function test_a_collection_from_accounts_can_be_put_against_an_order(): void
+    {
+        $cash = LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+        $order = $this->order(20);
+
+        // The customer's orders with something due are offered.
+        $this->get(route('collections.create', ['party_id' => $this->customer->id]))->assertOk()
+            ->assertSee('name="sales_order_id"', false)->assertSee($order->order_no);
+
+        $this->post(route('collections.store'), [
+            'party_id' => $this->customer->id, 'ledger_account_id' => $cash->id, 'amount' => 1000,
+            'collection_date' => '2026-10-07', 'sales_order_id' => $order->id,
+        ])->assertSessionHasNoErrors();
+        $this->assertEquals(1000, $order->fresh()->paidAmount());
+
+        // Another customer's order can't be used.
+        $other = Party::create(['name' => 'Karim Store', 'phone' => '01700000004', 'is_customer' => true, 'status' => true]);
+        $this->post(route('collections.store'), [
+            'party_id' => $other->id, 'ledger_account_id' => $cash->id, 'amount' => 500,
+            'collection_date' => '2026-10-07', 'sales_order_id' => $order->id,
+        ])->assertSessionHasErrors('sales_order_id');
+        $this->assertEquals(1000, $order->fresh()->paidAmount());
+    }
 }

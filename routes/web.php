@@ -150,6 +150,8 @@ Route::prefix('admin')->group(function () {
             ->parameters(['sales-orders' => 'salesOrder']);
         Route::post('/sales-orders/{salesOrder}/deliver', [SalesOrderController::class, 'deliver'])->name('sales-orders.deliver');
         Route::post('/sales-orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('sales-orders.cancel');
+        Route::post('/purchases/{purchase}/payments', [PurchaseController::class, 'pay'])->name('purchases.payments.store');
+        Route::post('/sales-orders/{salesOrder}/payments', [SalesOrderController::class, 'receivePayment'])->name('sales-orders.payments.store');
 
         Route::post('/parties/quick', [PartyController::class, 'quickStore'])->name('parties.quick-store');
         Route::resource('parties', PartyController::class)->except('show');

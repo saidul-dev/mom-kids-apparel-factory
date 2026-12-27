@@ -7,6 +7,7 @@ use App\Models\CompanySetting;
 use App\Models\LedgerAccount;
 use App\Models\Party;
 use App\Models\Payment;
+use App\Models\Purchase;
 use App\Services\LedgerService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -60,13 +61,22 @@ class PaymentController extends Controller implements HasMiddleware
         $party = $request->filled('party_id') ? Party::findOrFail($request->integer('party_id')) : null;
         $payable = $party?->payableBalance();
 
-        return view('admin.payments.create', compact('suppliers', 'accounts', 'party', 'payable'));
+        // The supplier's purchases with something still due, so the money
+        // can be put against one and show on that purchase's paid / due.
+        $purchases = $party
+            ? Purchase::with('payments')->where('party_id', $party->id)->orderByDesc('purchase_date')->get()
+                ->map(fn (Purchase $p) => (object) ['id' => $p->id, 'purchase_no' => $p->purchase_no, 'date' => $p->purchase_date, 'due' => $p->dueAmount()])
+                ->filter(fn ($p) => $p->due > 0)->values()
+            : collect();
+
+        return view('admin.payments.create', compact('suppliers', 'accounts', 'party', 'payable', 'purchases'));
     }
 
     public function store(Request $request)
     {
         $validated = $request->validate([
             'party_id' => ['required', 'integer', 'exists:parties,id'],
+            'purchase_id' => ['nullable', 'integer'],
             'ledger_account_id' => ['required', 'integer', 'exists:ledger_accounts,id'],
             'amount' => ['required', 'numeric', 'min:0.01'],
             'payment_date' => ['required', 'date'],
@@ -79,12 +89,21 @@ class PaymentController extends Controller implements HasMiddleware
             throw ValidationException::withMessages(['party_id' => 'Pick a party marked as a Supplier.']);
         }
 
+        $purchase = null;
+        if (! empty($validated['purchase_id'])) {
+            $purchase = Purchase::where('party_id', $party->id)->find($validated['purchase_id']);
+            if (! $purchase) {
+                throw ValidationException::withMessages(['purchase_id' => 'That purchase is not from this supplier.']);
+            }
+        }
+
         $account = LedgerAccount::where('group', 'cash_bank')->findOrFail($validated['ledger_account_id']);
 
-        $payment = DB::transaction(function () use ($validated, $party, $account) {
+        $payment = DB::transaction(function () use ($validated, $party, $purchase, $account) {
             $payment = Payment::create([
                 'payment_no' => 'PENDING',
                 'party_id' => $party->id,
+                'purchase_id' => $purchase?->id,
                 'ledger_account_id' => $account->id,
                 'amount' => $validated['amount'],
                 'payment_date' => $validated['payment_date'],

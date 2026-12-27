@@ -8,6 +8,7 @@ use App\Models\CompanySetting;
 use App\Models\LedgerAccount;
 use App\Models\Party;
 use App\Models\Project;
+use App\Models\SalesOrder;
 use App\Services\LedgerService;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -61,7 +62,15 @@ class CollectionController extends Controller implements HasMiddleware
         $party = $request->filled('party_id') ? Party::findOrFail($request->integer('party_id')) : null;
         $receivable = $party?->receivableBalance();
 
-        return view('admin.collections.create', compact('customers', 'accounts', 'party', 'receivable'));
+        // The customer's open orders with something still due, so the money
+        // can be put against one and show on that order's paid / due.
+        $orders = $party
+            ? SalesOrder::where('party_id', $party->id)->where('status', '!=', 'cancelled')->orderByDesc('order_date')->get()
+                ->map(fn (SalesOrder $o) => (object) ['id' => $o->id, 'order_no' => $o->order_no, 'date' => $o->order_date, 'due' => $o->dueAmount()])
+                ->filter(fn ($o) => $o->due > 0)->values()
+            : collect();
+
+        return view('admin.collections.create', compact('customers', 'accounts', 'party', 'receivable', 'orders'));
     }
 
     public function store(Request $request)
@@ -69,6 +78,7 @@ class CollectionController extends Controller implements HasMiddleware
         $validated = $request->validate([
             'party_id' => ['required', 'integer', 'exists:parties,id'],
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+            'sales_order_id' => ['nullable', 'integer'],
             'ledger_account_id' => ['required', 'integer', 'exists:ledger_accounts,id'],
             'amount' => ['required', 'numeric', 'min:0'],
             // Part of the due let go — charged to Discount Allowed.
@@ -91,6 +101,14 @@ class CollectionController extends Controller implements HasMiddleware
             }
         }
 
+        $order = null;
+        if (! empty($validated['sales_order_id'])) {
+            $order = SalesOrder::where('party_id', $party->id)->where('status', '!=', 'cancelled')->find($validated['sales_order_id']);
+            if (! $order) {
+                throw ValidationException::withMessages(['sales_order_id' => 'That order is not an open order of this customer.']);
+            }
+        }
+
         $account = LedgerAccount::where('group', 'cash_bank')->findOrFail($validated['ledger_account_id']);
 
         $amount = round((float) $validated['amount'], 2);
@@ -108,11 +126,12 @@ class CollectionController extends Controller implements HasMiddleware
             }
         }
 
-        $collection = DB::transaction(function () use ($validated, $party, $project, $account, $amount, $waiver) {
+        $collection = DB::transaction(function () use ($validated, $party, $project, $order, $account, $amount, $waiver) {
             $collection = Collection::create([
                 'collection_no' => 'PENDING',
                 'party_id' => $party->id,
                 'project_id' => $project?->id,
+                'sales_order_id' => $order?->id,
                 'ledger_account_id' => $account->id,
                 'amount' => $amount,
                 'waiver' => $waiver,
