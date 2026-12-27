@@ -1,6 +1,7 @@
 {{-- The costing of one size lot: the costing page shows it alone, the
      cutting page in a drawer per size. Needs $order, $pcs, $locked,
-     $itemNames; $inDrawer for the drawer. Old input and errors belong to the
+     $itemNames; $inDrawer for the drawer, $back = 'production' when the
+     drawer is on the production page (saving returns there). Old input and errors belong to the
      size whose form was sent (_costing). --}}
 @php
     $inDrawer = $inDrawer ?? false;
@@ -68,6 +69,9 @@
         @csrf
         @method('PUT')
         <input type="hidden" name="_costing" value="{{ $order->id }}">
+        @if (! empty($back))
+        <input type="hidden" name="_back" value="{{ $back }}">
+        @endif
 
         @if ($mine && $errors->any())
         <div class="mb-4 rounded-xl bg-rose-50 p-4 ring-1 ring-rose-200">

@@ -377,4 +377,28 @@ class CuttingTest extends TestCase
             ->assertDontSee($line('Sewing (Silai)', 12), false)
             ->assertSee($line('Finishing / Iron', 2), false);
     }
+
+    public function test_the_production_page_opens_costing_in_a_drawer_too(): void
+    {
+        $this->cut();
+        $order = $this->lot('16-18-20');
+        $page = route('production-orders.show', $order);
+
+        $html = $this->get($page)->assertOk()->getContent();
+        $this->assertStringContainsString('costing: false', $html);
+        $this->assertStringContainsString('@click.prevent="costing = true"', $html);
+        $this->assertStringContainsString('action="'.route('production-orders.costing.update', $order).'"', $html);
+
+        // Saved from this page: back on this page, not the cutting.
+        $this->from($page)
+            ->put(route('production-orders.costing.update', $order), ['_costing' => $order->id, '_back' => 'production', 'lines' => [['name' => 'Fabric', 'amount' => 260]]])
+            ->assertRedirect($page);
+        $this->assertEquals(260, $order->fresh()->costPerPiece());
+
+        // A mistake comes back with the drawer open.
+        $this->from($page)
+            ->put(route('production-orders.costing.update', $order), ['_costing' => $order->id, '_back' => 'production', 'lines' => [['name' => 'Fabric', 'amount' => 'abc']]])
+            ->assertRedirect($page);
+        $this->get($page)->assertOk()->assertSee('costing: true', false);
+    }
 }

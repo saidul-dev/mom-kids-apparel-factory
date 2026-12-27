@@ -455,7 +455,8 @@ class CuttingController extends Controller implements HasMiddleware
             $productionOrder->lot?->update(['price' => $validated['price'] ?? null]);
         });
 
-        $redirect = $productionOrder->cutting_id
+        // Back to the page the drawer was opened on: the production page, or the cutting.
+        $redirect = $productionOrder->cutting_id && $request->input('_back') !== 'production'
             ? redirect()->route('cuttings.show', $productionOrder->cutting_id)
             : redirect()->route('production-orders.show', $productionOrder);
 

@@ -8,6 +8,7 @@ use App\Models\Employee;
 use App\Models\Lot;
 use App\Models\Party;
 use App\Models\PieceRate;
+use App\Models\ProductionCostLine;
 use App\Models\ProductionOrder;
 use App\Models\ProductionStageEntry;
 use App\Models\Site;
@@ -192,7 +193,7 @@ class ProductionOrderController extends Controller implements HasMiddleware
     public function show(ProductionOrder $productionOrder)
     {
         $productionOrder->load([
-            'site', 'product.stockUnit', 'productVariant.attributeValues', 'createdBy', 'completedBy', 'cutting', 'costLines',
+            'site', 'product.stockUnit', 'productVariant.attributeValues', 'createdBy', 'completedBy', 'cutting', 'costLines', 'lot',
             'stageEntries' => fn ($q) => $q->orderByDesc('entry_date')->orderByDesc('id'),
             'stageEntries.createdBy',
             'stageEntries.materials.product.stockUnit',
@@ -245,6 +246,8 @@ class ProductionOrderController extends Controller implements HasMiddleware
             'vendors' => $vendors,
             'workers' => $workers,
             'pieceRates' => $pieceRates,
+            'costingLocked' => $productionOrder->costingLocked(),
+            'itemNames' => ProductionCostLine::itemNames(),
         ]);
     }
 

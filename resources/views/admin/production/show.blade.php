@@ -40,7 +40,9 @@
     </x-slot>
 
 
-    <div class="flex flex-col gap-3">
+    <div class="flex flex-col gap-3"
+         x-data="{ costing: {{ $seesCost && (int) old('_costing') === $order->id ? 'true' : 'false' }} }"
+         @keydown.escape.window="costing = false">
     <!-- Header: what this lot is, where it came from, and how far along -->
     <div class="rounded-2xl bg-gradient-to-r from-brand-900 to-brand-700 px-5 py-4 text-white shadow-sm">
         <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -83,7 +85,7 @@
                     <span class="block text-[10px] text-brand-200">{{ __('needed before Blister / Poly') }}</span>
                     @endif
                 </div>
-                <a href="{{ route('production-orders.costing.edit', $order) }}" class="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-50">{{ __('Costing') }}</a>
+                <a href="{{ route('production-orders.costing.edit', $order) }}" @click.prevent="costing = true" class="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-50">{{ __('Costing') }}</a>
             </div>
             @endif
 
@@ -112,6 +114,40 @@
             </div>
         </div>
     </div>
+
+    @if ($seesCost && $order->cutting)
+    <!-- Costing drawer -->
+    <div x-show="costing" x-cloak class="fixed inset-0 z-50">
+        <div class="absolute inset-0 bg-slate-900/40" @click="costing = false" x-show="costing" x-transition.opacity></div>
+        <aside class="absolute inset-y-0 right-0 flex w-full max-w-md flex-col bg-slate-50 shadow-2xl"
+               x-show="costing"
+               x-transition:enter="transform transition ease-out duration-200" x-transition:enter-start="translate-x-full" x-transition:enter-end="translate-x-0"
+               x-transition:leave="transform transition ease-in duration-150" x-transition:leave-start="translate-x-0" x-transition:leave-end="translate-x-full">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3">
+                <div class="min-w-0">
+                    <h3 class="font-bold text-brand-900">{{ __('Costing') }} · {{ $order->productVariant?->label ?? __('All pieces') }}</h3>
+                    <p class="truncate text-xs text-slate-500">
+                        <span class="font-mono">{{ $order->lot?->lot_no ?? $order->production_no }}</span>
+                        · {{ $qty($cut) }} {{ __('pcs') }}
+                    </p>
+                </div>
+                <button type="button" @click="costing = false" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600" aria-label="{{ __('Close') }}">
+                    <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto px-4 pt-4">
+                @include('admin.cuttings._costing-panel', [
+                    'order' => $order,
+                    'pcs' => $cut,
+                    'locked' => $costingLocked,
+                    'itemNames' => $itemNames,
+                    'inDrawer' => true,
+                    'back' => 'production',
+                ])
+            </div>
+        </aside>
+    </div>
+    @endif
 
     <!-- Where the pieces are right now -->
     <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
