@@ -8,7 +8,7 @@
     </x-slot>
 
     <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 mb-6">
-        <form method="GET" action="{{ route('stock.report') }}" class="flex flex-nowrap items-end gap-4 overflow-x-auto">
+        <form method="GET" action="{{ route('stock.report') }}" class="flex flex-wrap items-end gap-4">
             <div class="w-56 shrink-0">
                 <x-input-label for="site_id" :value="__('Site')" />
                 <div class="mt-1">
@@ -18,6 +18,23 @@
             </div>
 
             @if ($site)
+            {{-- The toggles are links; these keep their choice when Filter is pressed. --}}
+            <input type="hidden" name="type" value="{{ $type }}">
+            @if (request('view') === 'summary')
+            <input type="hidden" name="view" value="summary">
+            @endif
+            <input type="hidden" name="availability" value="{{ $availability }}">
+            <div class="shrink-0">
+                <x-input-label :value="__('Type')" />
+                <div class="mt-1 flex h-[38px] items-stretch rounded-lg border border-slate-300 bg-slate-50 p-0.5 text-sm">
+                    @foreach (['finished_good' => __('Garments'), 'raw_material' => __('Fabric & Accessories'), 'all' => __('All')] as $key => $label)
+                    <a href="{{ request()->fullUrlWithQuery(['type' => $key === 'finished_good' ? null : $key, 'page' => null]) }}"
+                       class="flex items-center justify-center whitespace-nowrap rounded-md px-3 text-center font-medium transition-colors {{ $type === $key ? 'bg-brand-800 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800' }}">
+                        {{ $label }}
+                    </a>
+                    @endforeach
+                </div>
+            </div>
             <div class="w-56 shrink-0">
                 <x-input-label for="category_id" :value="__('Category')" />
                 <div class="mt-1">

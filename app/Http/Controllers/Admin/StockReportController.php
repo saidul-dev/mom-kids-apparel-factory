@@ -37,6 +37,8 @@ class StockReportController extends Controller implements HasMiddleware
         $categories = Category::orderBy('name')->get();
         $site = Site::find($this->dutySiteId($request));
         $availability = $request->get('availability') === 'out' ? 'out' : 'in';
+        // Garments by default; fabric & accessories, or everything, on request.
+        $type = in_array($request->get('type'), ['raw_material', 'all'], true) ? $request->get('type') : 'finished_good';
 
         $products = null;
 
@@ -48,6 +50,7 @@ class StockReportController extends Controller implements HasMiddleware
             $simpleRows = Product::with(['stockUnit', 'category'])
                 ->where('status', true)
                 ->where('has_variants', false)
+                ->when($type !== 'all', fn ($query) => $query->where('type', $type))
                 ->when($q, fn ($query) => $query->where(function ($query) use ($q) {
                     $query->where('name', 'like', "%{$q}%")->orWhere('sku', 'like', "%{$q}%");
                 }))
@@ -69,6 +72,7 @@ class StockReportController extends Controller implements HasMiddleware
             $variableProducts = Product::with(['stockUnit', 'category', 'variants.attributeValues'])
                 ->where('status', true)
                 ->where('has_variants', true)
+                ->when($type !== 'all', fn ($query) => $query->where('type', $type))
                 ->when($categoryId, fn ($query) => $query->where('category_id', $categoryId))
                 ->get()
                 ->map(function (Product $product) {
@@ -213,6 +217,6 @@ class StockReportController extends Controller implements HasMiddleware
             );
         }
 
-        return view('admin.stock.report', compact('sites', 'categories', 'site', 'products', 'availability'));
+        return view('admin.stock.report', compact('sites', 'categories', 'site', 'products', 'availability', 'type'));
     }
 }
