@@ -24,9 +24,6 @@
     $materials = $fabrics->concat($accessories);
     // Costs are for whoever closes lots (manager/admin), not the floor supervisor.
     $seesCost = auth()->user()->can('production.approve');
-    // On the phone app the day's job (update progress) comes right after the
-    // stage cards; costs, outside work and history follow.
-    $later = auth()->user()->usesAppShell() ? 'max-lg:order-last' : '';
 @endphp
 <x-app-layout>
     <x-slot name="title">{{ $order->production_no }}</x-slot>
@@ -42,30 +39,58 @@
         </div>
     </x-slot>
 
-    <div class="flex flex-col">
-    <!-- Header -->
-    <div class="mb-4 rounded-2xl bg-gradient-to-r from-brand-900 to-brand-700 p-6 text-white shadow-sm">
-        <div class="flex flex-wrap items-start justify-between gap-4">
-            <div>
-                <span class="block text-[11px] font-semibold uppercase tracking-widest text-brand-200">{{ __('Tracking No.') }}</span>
-                <span class="block font-mono text-3xl font-bold tracking-wide">{{ $order->production_no }}</span>
-                <div class="mt-3 flex flex-wrap items-center gap-2">
+
+    <div class="flex flex-col gap-3">
+    <!-- Header: what this lot is, where it came from, and how far along -->
+    <div class="rounded-2xl bg-gradient-to-r from-brand-900 to-brand-700 px-5 py-4 text-white shadow-sm">
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+            @if ($order->design_image_url)
+            <a href="{{ $order->design_image_url }}" target="_blank" class="block h-14 w-14 shrink-0 overflow-hidden rounded-xl ring-2 ring-white/30">
+                <img src="{{ $order->design_image_url }}" alt="" class="h-full w-full object-cover">
+            </a>
+            @endif
+            <div class="min-w-0">
+                <span class="block text-[10px] font-semibold uppercase tracking-widest text-brand-200">{{ __('Tracking No.') }}</span>
+                <span class="block font-mono text-2xl font-bold leading-tight tracking-wide">{{ $order->production_no }}</span>
+            </div>
+            <div class="min-w-[15rem] flex-1">
+                <div class="flex flex-wrap items-center gap-2">
                     <span class="text-lg font-semibold">{{ $order->product->name }}</span>
                     @if ($order->productVariant)
-                    <span class="inline-flex rounded-full bg-white/15 px-3 py-0.5 text-sm font-semibold ring-1 ring-white/30">{{ __('Size') }}: {{ $order->productVariant->label }}</span>
+                    <span class="inline-flex rounded-full bg-white/15 px-2.5 py-0.5 text-xs font-semibold ring-1 ring-white/30">{{ __('Size') }}: {{ $order->productVariant->label }}</span>
+                    @endif
+                    @if ($order->cutting)
+                    <a href="{{ route('cuttings.show', $order->cutting) }}" class="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-semibold ring-1 ring-white/20 hover:bg-white/20" title="{{ __('Part of cutting') }}">
+                        {{ __('Part of cutting') }} <span class="font-mono">{{ $order->cutting->cutting_no }}</span>
+                    </a>
                     @endif
                 </div>
-                <div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-brand-100">
+                <div class="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-brand-100">
                     <span>{{ $order->site->name }}</span>
                     <span>{{ __('Cut on') }} {{ $order->start_date->format('d M, Y') }}</span>
                     <span>{{ __('by') }} {{ $order->createdBy->name ?? '—' }}</span>
                 </div>
             </div>
 
-            <div class="flex flex-col items-end gap-3">
+            @if ($seesCost && $order->cutting)
+            <div class="flex items-center gap-3 rounded-xl bg-white/10 px-3 py-2 ring-1 ring-white/15">
                 <div class="text-right">
-                    <span class="block text-4xl font-bold">{{ $pct($current['stock']) }}%</span>
-                    <span class="block text-xs text-brand-200">{{ __('finished') }}</span>
+                    <span class="block text-[10px] font-semibold uppercase tracking-wide text-brand-200">{{ __('Cost/pc') }}</span>
+                    @if ($order->costPerPiece() !== null)
+                    <span class="block text-lg font-bold leading-tight">{{ number_format($order->costPerPiece(), 2) }}</span>
+                    @else
+                    <span class="block text-sm font-bold leading-tight text-amber-300">{{ __('Not entered') }}</span>
+                    <span class="block text-[10px] text-brand-200">{{ __('needed before Blister / Poly') }}</span>
+                    @endif
+                </div>
+                <a href="{{ route('production-orders.costing.edit', $order) }}" class="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-brand-900 hover:bg-brand-50">{{ __('Costing') }}</a>
+            </div>
+            @endif
+
+            <div class="flex items-center gap-3">
+                <div class="text-right">
+                    <span class="block text-3xl font-bold leading-none">{{ $pct($current['stock']) }}%</span>
+                    <span class="block text-[11px] text-brand-200">{{ __('finished') }}</span>
                 </div>
                 @if ($order->isOpen())
                     @can('production.approve')
@@ -88,65 +113,41 @@
         </div>
     </div>
 
-    @if ($order->cutting)
-    <!-- Part of a cutting: design photo and this size's costing -->
-    <div class="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-        @if ($order->design_image_url)
-        <a href="{{ $order->design_image_url }}" target="_blank" class="block h-14 w-14 shrink-0 overflow-hidden rounded-xl ring-1 ring-slate-200">
-            <img src="{{ $order->design_image_url }}" alt="" class="h-full w-full object-cover">
-        </a>
-        @endif
-        <div class="min-w-0 flex-1 text-sm">
-            <span class="text-slate-500">{{ __('Part of cutting') }}</span>
-            <a href="{{ route('cuttings.show', $order->cutting) }}" class="font-mono font-semibold text-accent-700 hover:text-accent-900">{{ $order->cutting->cutting_no }}</a>
-            @if ($seesCost)
-            <span class="block text-slate-500">
-                {{ __('Cost/pc') }}:
-                @if ($order->costPerPiece() !== null)
-                <b class="text-slate-800">{{ number_format($order->costPerPiece(), 2) }}</b>
-                @else
-                <b class="text-amber-600">{{ __('not entered — needed before Blister / Poly') }}</b>
-                @endif
-            </span>
-            @endif
-        </div>
-        @if ($seesCost)
-        <a href="{{ route('production-orders.costing.edit', $order) }}" class="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50">{{ __('Costing') }}</a>
-        @endif
-    </div>
-    @endif
-
     <!-- Where the pieces are right now -->
-    <div class="mb-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
-        <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <h3 class="text-base font-semibold text-slate-800">{{ __('Where the :n pcs are right now', ['n' => $qty($cut)]) }}</h3>
+    <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+        <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h3 class="text-sm font-semibold text-slate-800">{{ __('Where the :n pcs are right now', ['n' => $qty($cut)]) }}</h3>
             @if ($inProcess > 0)
-            <span class="text-sm text-slate-500">{{ $qty($inProcess) }} {{ __('pcs still in process') }}</span>
+            <span class="text-xs text-slate-500">{{ $qty($inProcess) }} {{ __('pcs still in process') }}</span>
             @endif
         </div>
 
-        <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
             @foreach ($pipeline as $i => $step)
-            <div class="relative rounded-2xl p-4 sm:p-5 ring-1 {{ $step['now'] > 0 ? $color[$step['key']]['soft'] : 'bg-slate-50 ring-slate-200' }}">
+            <div class="relative rounded-xl px-4 py-3 ring-1 {{ $step['now'] > 0 ? $color[$step['key']]['soft'] : 'bg-slate-50 ring-slate-200' }}">
                 @if ($i < 3)
-                <svg class="absolute -right-3 top-1/2 z-10 hidden h-6 w-6 -translate-y-1/2 rounded-full bg-white p-1 text-slate-400 shadow ring-1 ring-slate-200 lg:block" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
+                <svg class="absolute -right-3 top-1/2 z-10 hidden h-5 w-5 -translate-y-1/2 rounded-full bg-white p-0.5 text-slate-400 shadow ring-1 ring-slate-200 lg:block" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5"/></svg>
                 @endif
-                <span class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide {{ $color[$step['key']]['text'] }}">
+                <span class="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide {{ $color[$step['key']]['text'] }}">
                     <span class="h-2 w-2 rounded-full {{ $color[$step['key']]['dot'] }}"></span>{{ $step['label'] }}
                 </span>
-                <span class="mt-2 block text-3xl sm:text-4xl font-bold text-slate-800">{{ $qty($step['now']) }}<span class="ml-1 text-base font-medium text-slate-400">{{ $unit }}</span></span>
-                <span class="block text-sm text-slate-500">{{ $step['nowLabel'] }}</span>
-                @if ($step['total'] !== null)
-                <span class="mt-3 block border-t border-black/5 pt-2 text-xs text-slate-500">{{ __('Total') }}: <b class="text-slate-700">{{ $qty($step['total']) }}</b> {{ $step['totalLabel'] }}</span>
-                @else
-                <span class="mt-3 block border-t border-black/5 pt-2 text-xs text-slate-500">{{ __('at :site', ['site' => $order->site->name]) }}</span>
-                @endif
+                <div class="mt-1 flex items-baseline gap-1.5">
+                    <span class="text-2xl font-bold text-slate-800">{{ $qty($step['now']) }}</span>
+                    <span class="text-xs text-slate-500">{{ $unit }} {{ $step['nowLabel'] }}</span>
+                </div>
+                <span class="block text-[11px] text-slate-400">
+                    @if ($step['total'] !== null)
+                    {{ __('Total') }}: <b class="text-slate-600">{{ $qty($step['total']) }}</b> {{ $step['totalLabel'] }}
+                    @else
+                    {{ __('at :site', ['site' => $order->site->name]) }}
+                    @endif
+                </span>
             </div>
             @endforeach
         </div>
 
         @if ($cut > 0)
-        <div class="mt-5 flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+        <div class="mt-3 flex h-2 w-full overflow-hidden rounded-full bg-slate-100">
             <div class="bg-emerald-500" style="width: {{ $pct($current['stock']) }}%" title="{{ __('Finished') }}"></div>
             <div class="bg-violet-500" style="width: {{ $pct($current['finishing']) }}%" title="{{ __('At finishing') }}"></div>
             <div class="bg-sky-500" style="width: {{ $pct($current['sewing']) }}%" title="{{ __('At sewing') }}"></div>
@@ -155,210 +156,12 @@
         @endif
     </div>
 
-    <div class="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-3 {{ $later }}">
-        <!-- Material used -->
-        <div class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 lg:col-span-2">
-            <div class="border-b border-slate-100 px-5 py-3">
-                <h3 class="text-sm font-semibold text-slate-800">{{ __('Material Used') }}</h3>
-            </div>
-            <div class="overflow-x-auto">
-            <table class="w-full min-w-[520px] text-sm">
-                <thead>
-                    <tr class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                        <th class="px-5 py-2.5 font-semibold">{{ __('Item') }}</th>
-                        <th class="px-5 py-2.5 font-semibold">{{ __('Used at') }}</th>
-                        <th class="px-5 py-2.5 font-semibold text-right">{{ __('Quantity') }}</th>
-                        @if ($seesCost)
-                        <th class="px-5 py-2.5 font-semibold text-right">{{ __('Cost') }}</th>
-                        @endif
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    @forelse ($materials as $m)
-                    <tr>
-                        <td class="px-5 py-2.5 font-semibold text-slate-800">{{ $m->product->name }}{{ $m->productVariant ? ' — '.$m->productVariant->label : '' }}</td>
-                        <td class="px-5 py-2.5">
-                            <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 {{ $color[$m->stage]['chip'] }}">{{ __(\App\Models\ProductionOrder::STAGES[$m->stage]) }}</span>
-                        </td>
-                        <td class="px-5 py-2.5 text-right text-slate-800">{{ $qty($m->quantity) }} {{ $m->product->stockUnit?->short_name }}</td>
-                        @if ($seesCost)
-                        <td class="px-5 py-2.5 text-right text-slate-600">{{ number_format((float) $m->quantity * (float) $m->unit_cost, 2) }}</td>
-                        @endif
-                    </tr>
-                    @empty
-                    <tr><td colspan="4" class="px-5 py-6 text-center text-slate-400">{{ __('No material recorded.') }}</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-            </div>
-        </div>
-
-        <!-- Numbers -->
-        <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
-            <h3 class="mb-4 text-sm font-semibold text-slate-800">{{ $seesCost ? __('Cost') : __('Fabric use') }}</h3>
-            <dl class="space-y-3 text-sm">
-                @if ($seesCost)
-                <div class="flex justify-between"><dt class="text-slate-500">{{ __('Material cost') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($materialCost, 2) }}</dd></div>
-                @if ($cut > 0)
-                <div class="flex justify-between"><dt class="text-slate-500">{{ __('Material cost / pc') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($materialCost / $cut, 2) }}</dd></div>
-                @endif
-                @if ($outsideCost > 0)
-                <div class="flex justify-between"><dt class="text-slate-500">{{ __('Outside work') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($outsideCost, 2) }}</dd></div>
-                @if ($cut > 0)
-                <div class="flex justify-between border-t border-slate-100 pt-3"><dt class="text-slate-500">{{ __('Total cost / pc') }}</dt><dd class="font-semibold text-slate-800">{{ number_format(($materialCost + $outsideCost) / $cut, 2) }}</dd></div>
-                @endif
-                @endif
-                @endif
-                @php
-                    $fabricUnits = $fabrics->map(fn ($m) => $m->product->stockUnit?->short_name)->filter()->unique();
-                @endphp
-                @if ($cut > 0 && $fabricUnits->count() === 1)
-                <div class="flex justify-between"><dt class="text-slate-500">{{ __('Fabric / pc') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($fabrics->sum(fn ($m) => (float) $m->quantity) / $cut, 3) }} {{ $fabricUnits->first() }}</dd></div>
-                @endif
-                @if ($seesCost)
-                <div class="flex justify-between"><dt class="text-slate-500">{{ __('Still in process (WIP)') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($wipValue, 2) }}</dd></div>
-                @if ((float) $order->wastage_value > 0)
-                <div class="flex justify-between"><dt class="text-rose-600">{{ __('Wastage written off') }}</dt><dd class="font-semibold text-rose-600">{{ number_format($order->wastage_value, 2) }}</dd></div>
-                @endif
-                @endif
-            </dl>
-            @if ($order->note)
-            <p class="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">{{ $order->note }}</p>
-            @endif
-        </div>
-    </div>
-
-    <!-- Outside work: embroidery, print... done by a third party -->
-    @php
-        $owErrors = $errors->outsideWork;
-        $owOld = old('work_type') !== null;
-    @endphp
-    @if ($order->outsideWorks->isNotEmpty() || $order->isOpen())
-    <div class="mb-4 overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 {{ $later }}">
-        <div class="border-b border-slate-100 px-5 py-3">
-            <h3 class="text-sm font-semibold text-slate-800">{{ __('Outside Work (Embroidery, Print…)') }}</h3>
-            <p class="text-xs text-slate-400">{{ __('Work done by another party before finishing — its cost is added to the per-piece cost.') }}</p>
-        </div>
-        @if ($order->outsideWorks->isNotEmpty())
-        <div class="overflow-x-auto">
-        <table class="w-full min-w-[620px] text-sm">
-            <thead>
-                <tr class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                    <th class="px-5 py-2.5 font-semibold">{{ __('Date') }}</th>
-                    <th class="px-5 py-2.5 font-semibold">{{ __('Work') }}</th>
-                    <th class="px-5 py-2.5 font-semibold">{{ __('Vendor') }}</th>
-                    <th class="px-5 py-2.5 font-semibold text-right">{{ __('Pieces') }}</th>
-                    <th class="px-5 py-2.5 font-semibold text-right">{{ __('Price / pc') }}</th>
-                    <th class="px-5 py-2.5 font-semibold text-right">{{ __('Total') }}</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                @foreach ($order->outsideWorks as $work)
-                <tr>
-                    <td class="px-5 py-2.5 text-slate-600">{{ $work->entry_date->format('d M, Y') }}</td>
-                    <td class="px-5 py-2.5 font-semibold text-slate-800">
-                        {{ $work->work_type }}
-                        @if ($work->note)<span class="block text-xs font-normal text-slate-400">{{ $work->note }}</span>@endif
-                    </td>
-                    <td class="px-5 py-2.5 text-slate-600">{{ $work->party->name ?? '—' }}</td>
-                    <td class="px-5 py-2.5 text-right text-slate-800">{{ $work->quantity !== null ? $qty($work->quantity) : '—' }}</td>
-                    <td class="px-5 py-2.5 text-right text-slate-600">{{ $work->unit_price !== null ? number_format($work->unit_price, 2) : '—' }}</td>
-                    <td class="px-5 py-2.5 text-right font-semibold text-slate-800">{{ number_format($work->amount, 2) }}</td>
-                </tr>
-                @endforeach
-            </tbody>
-            <tfoot>
-                <tr class="bg-slate-50">
-                    <td colspan="5" class="px-5 py-2.5 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">{{ __('Total') }}</td>
-                    <td class="px-5 py-2.5 text-right font-bold text-slate-800">{{ number_format($outsideCost, 2) }}</td>
-                </tr>
-            </tfoot>
-        </table>
-        </div>
-        @endif
-
-        @if ($order->isOpen())
-        @can('production.create')
-        <form method="POST" action="{{ route('production-orders.outside-work.store', $order) }}"
-              x-data="{
-                  qty: @js($owOld ? old('quantity') : ''),
-                  price: @js($owOld ? old('unit_price') : ''),
-                  amount: @js($owOld ? old('amount') : ''),
-                  get byPrice() { return this.price !== '' && this.price !== null },
-                  get total() { return this.byPrice ? ((parseFloat(this.qty) || 0) * (parseFloat(this.price) || 0)).toFixed(2) : this.amount },
-              }"
-              class="border-t border-slate-100 p-5">
-            @csrf
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div>
-                    <x-input-label for="ow_work_type" :value="__('Work')" />
-                    <x-text-input id="ow_work_type" name="work_type" type="text" list="ow_work_types" class="mt-1 block w-full"
-                                  :value="old('work_type')" placeholder="{{ __('Embroidery, Print…') }}" required />
-                    <datalist id="ow_work_types">
-                        @foreach (\App\Models\ProductionOutsideWork::WORK_TYPES as $type)
-                        <option value="{{ $type }}">
-                        @endforeach
-                    </datalist>
-                    <x-input-error class="mt-2" :messages="$owErrors->get('work_type')" />
-                </div>
-                <div class="lg:col-span-2">
-                    <x-input-label for="party_id" :value="__('Vendor')" />
-                    <div class="mt-1">
-                        <x-searchable-select name="party_id" :options="$vendors" :selected="$owOld ? old('party_id') : null"
-                                             placeholder="{{ __('Select a supplier…') }}" />
-                    </div>
-                    <x-input-error class="mt-2" :messages="$owErrors->get('party_id')" />
-                </div>
-                <div>
-                    <x-input-label for="ow_date" :value="__('Date')" />
-                    <x-text-input id="ow_date" name="entry_date" type="date" class="mt-1 block w-full"
-                                  :value="$owOld ? old('entry_date') : now()->toDateString()" required />
-                    <x-input-error class="mt-2" :messages="$owErrors->get('entry_date')" />
-                </div>
-
-                <div>
-                    <x-input-label for="ow_quantity" :value="__('Pieces')" />
-                    <input id="ow_quantity" name="quantity" type="number" step="1" min="1" x-model="qty" :required="byPrice"
-                           class="mt-1 block w-full rounded-lg border-slate-300 text-right text-sm focus:border-accent-500 focus:ring-accent-500" placeholder="0">
-                    <x-input-error class="mt-2" :messages="$owErrors->get('quantity')" />
-                </div>
-                <div>
-                    <x-input-label for="ow_unit_price" :value="__('Price / pc (optional)')" />
-                    <input id="ow_unit_price" name="unit_price" type="number" step="0.01" min="0.01" x-model="price"
-                           class="mt-1 block w-full rounded-lg border-slate-300 text-right text-sm focus:border-accent-500 focus:ring-accent-500" placeholder="0.00">
-                    <x-input-error class="mt-2" :messages="$owErrors->get('unit_price')" />
-                </div>
-                <div>
-                    <x-input-label for="ow_amount" :value="__('Total amount')" />
-                    {{-- With a price the total is worked out (and recomputed on the server); otherwise it is typed in. --}}
-                    <input id="ow_amount" type="number" step="0.01" min="0.01" :value="total" @input="amount = $event.target.value"
-                           :readonly="byPrice" :required="!byPrice" :name="byPrice ? null : 'amount'"
-                           :class="byPrice ? 'bg-slate-50 text-slate-500' : ''"
-                           class="mt-1 block w-full rounded-lg border-slate-300 text-right text-sm font-semibold focus:border-accent-500 focus:ring-accent-500" placeholder="0.00">
-                    <p class="mt-1 text-xs text-slate-400" x-show="byPrice" x-cloak>{{ __('Pieces × price') }}</p>
-                    <x-input-error class="mt-2" :messages="$owErrors->get('amount')" />
-                </div>
-                <div>
-                    <x-input-label for="ow_note" :value="__('Note')" />
-                    <x-text-input id="ow_note" name="note" type="text" class="mt-1 block w-full" :value="$owOld ? old('note') : ''" />
-                </div>
-            </div>
-            <div class="mt-4 flex flex-wrap items-center gap-3">
-                <button type="submit" class="rounded-lg bg-brand-800 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Add Outside Work') }}</button>
-                <span class="text-xs text-slate-400">{{ __('Owed to the vendor — pay it from Accounts → Payments.') }}</span>
-            </div>
-        </form>
-        @endcan
-        @endif
-    </div>
-    @endif
-
     @if ($order->isOpen())
     @can('production.create')
     <!-- Quick update -->
-    <div class="mb-4">
-        <h3 class="mb-3 text-base font-semibold text-slate-800">{{ __('Update Progress') }}</h3>
-        <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+    <div>
+        <h3 class="mb-2 text-sm font-semibold text-slate-800">{{ __('Update Progress') }}</h3>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
             @foreach ($quick as $stage => [$label, $from])
             @php
                 $waiting = (float) $available[$stage];
@@ -374,7 +177,7 @@
                       get earned() { return this.rows.reduce((s, r) => s + (parseFloat(r.quantity) || 0), 0) * (this.rate || 0) },
                   }"
                   x-effect="if (split) qty = rows.reduce((s, r) => s + (parseFloat(r.quantity) || 0), 0) || ''"
-                  class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 {{ $waiting <= 0 ? 'opacity-60' : '' }}">
+                  class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200 {{ $waiting <= 0 ? 'opacity-60' : '' }}">
                 @csrf
                 <input type="hidden" name="stage" value="{{ $stage }}">
                 <div class="flex items-start justify-between gap-2">
@@ -389,12 +192,12 @@
                     </span>
                 </div>
 
-                <div class="mt-4 flex items-center gap-2">
+                <div class="mt-3 flex items-center gap-2">
                     <div class="flex flex-1 items-center overflow-hidden rounded-lg ring-1 ring-slate-300 focus-within:ring-2 focus-within:ring-accent-500">
                         <input type="number" name="quantity" step="1" min="1" max="{{ $waiting }}" x-model="qty" required @disabled($waiting <= 0)
                                :readonly="split" :class="split && 'bg-slate-50 text-slate-500'"
-                               class="w-full border-0 text-right text-lg font-bold focus:ring-0" placeholder="0">
-                        <span class="bg-slate-100 px-3 py-2.5 text-xs font-semibold text-slate-500">{{ __('pcs') }}</span>
+                               class="w-full border-0 py-2 text-right text-lg font-bold focus:ring-0" placeholder="0">
+                        <span class="bg-slate-100 px-3 py-3 text-xs font-semibold text-slate-500">{{ __('pcs') }}</span>
                     </div>
                     <button type="button" x-show="!split" @click="qty = {{ $waiting }}" @disabled($waiting <= 0)
                             class="rounded-lg px-3 py-2.5 text-xs font-semibold text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 disabled:cursor-not-allowed">{{ __('All') }}</button>
@@ -467,8 +270,8 @@
     </div>
 
     <!-- Extra: more cutting or material issue -->
-    <details class="mb-4 rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" @if (old('materials') || old('stage') === 'cutting') open @endif>
-        <summary class="cursor-pointer select-none px-5 py-4 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+    <details class="rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" @if (old('materials') || old('stage') === 'cutting') open @endif>
+        <summary class="cursor-pointer select-none px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
             {{ __('More: extra cutting or issue material (thread, poly bag…)') }}
         </summary>
         <div class="border-t border-slate-100 p-5"
@@ -545,45 +348,257 @@
     @endcan
     @endif
 
-    <!-- History -->
-    <div class="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 {{ $later }}">
-        <h3 class="mb-5 text-sm font-semibold text-slate-800">{{ __('History') }}</h3>
-        <ol class="relative ml-2 border-l-2 border-slate-100">
-            @foreach ($order->stageEntries as $entry)
-            <li class="mb-5 ml-6 last:mb-0">
-                <span class="absolute -left-[9px] mt-1 h-4 w-4 rounded-full ring-4 ring-white {{ $color[$entry->stage]['dot'] }}"></span>
-                <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 {{ $color[$entry->stage]['chip'] }}">{{ __($entry->stage_label) }}</span>
-                    <span class="text-base font-bold text-slate-800">{{ $qty($entry->quantity) }} {{ $unit }}</span>
-                    <span class="text-xs text-slate-400">{{ $entry->entry_date->format('d M, Y') }} · {{ $entry->createdBy->name ?? '—' }}</span>
+    <div class="grid grid-cols-1 gap-3 lg:grid-cols-3">
+        <div class="flex min-w-0 flex-col gap-3 lg:col-span-2">
+    <!-- Material used -->
+            <div class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
+                <div class="border-b border-slate-100 px-4 py-2.5">
+                    <h3 class="text-sm font-semibold text-slate-800">{{ __('Material Used') }}</h3>
                 </div>
-                @if ($entry->materials->isNotEmpty())
-                <div class="mt-1.5 flex flex-wrap gap-1.5">
-                    @foreach ($entry->materials as $m)
-                    <span class="inline-flex rounded-md bg-slate-50 px-2 py-0.5 text-xs text-slate-600 ring-1 ring-slate-200">
-                        {{ $m->product->name }}: {{ $qty($m->quantity) }} {{ $m->product->stockUnit?->short_name }}
-                    </span>
+                <div class="overflow-x-auto">
+                <table class="w-full min-w-[520px] text-sm">
+                    <thead>
+                        <tr class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                            <th class="px-4 py-2 font-semibold">{{ __('Item') }}</th>
+                            <th class="px-4 py-2 font-semibold">{{ __('Used at') }}</th>
+                            <th class="px-4 py-2 font-semibold text-right">{{ __('Quantity') }}</th>
+                            @if ($seesCost)
+                            <th class="px-4 py-2 font-semibold text-right">{{ __('Cost') }}</th>
+                            @endif
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        @forelse ($materials as $m)
+                        <tr>
+                            <td class="px-4 py-2 font-semibold text-slate-800">{{ $m->product->name }}{{ $m->productVariant ? ' — '.$m->productVariant->label : '' }}</td>
+                            <td class="px-4 py-2">
+                                <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-semibold ring-1 {{ $color[$m->stage]['chip'] }}">{{ __(\App\Models\ProductionOrder::STAGES[$m->stage]) }}</span>
+                            </td>
+                            <td class="px-4 py-2 text-right text-slate-800">{{ $qty($m->quantity) }} {{ $m->product->stockUnit?->short_name }}</td>
+                            @if ($seesCost)
+                            <td class="px-4 py-2 text-right text-slate-600">{{ number_format((float) $m->quantity * (float) $m->unit_cost, 2) }}</td>
+                            @endif
+                        </tr>
+                        @empty
+                        <tr><td colspan="4" class="px-5 py-6 text-center text-slate-400">{{ __('No material recorded.') }}</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+                </div>
+            </div>
+
+        <!-- Outside work: embroidery, print... done by a third party -->
+        @php
+            $owErrors = $errors->outsideWork;
+            $owOld = old('work_type') !== null;
+        @endphp
+        @if ($order->outsideWorks->isNotEmpty() || $order->isOpen())
+        <div class="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200" x-data="{ addWork: {{ $owOld ? 'true' : 'false' }} }">
+            <div class="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-2.5">
+                <div>
+                    <h3 class="text-sm font-semibold text-slate-800">{{ __('Outside Work (Embroidery, Print…)') }}</h3>
+                    <p class="text-xs text-slate-400">{{ __('Work done by another party before finishing — its cost is added to the per-piece cost.') }}</p>
+                </div>
+                @if ($order->isOpen())
+                @can('production.create')
+                <button type="button" @click="addWork = ! addWork" x-show="! addWork"
+                        class="shrink-0 rounded-lg px-3 py-1.5 text-xs font-semibold text-accent-700 ring-1 ring-accent-200 hover:bg-accent-50">+ {{ __('Add Outside Work') }}</button>
+                @endcan
+                @endif
+            </div>
+            @if ($order->outsideWorks->isNotEmpty())
+            <div class="overflow-x-auto">
+            <table class="w-full min-w-[620px] text-sm">
+                <thead>
+                    <tr class="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
+                        <th class="px-4 py-2 font-semibold">{{ __('Date') }}</th>
+                        <th class="px-4 py-2 font-semibold">{{ __('Work') }}</th>
+                        <th class="px-4 py-2 font-semibold">{{ __('Vendor') }}</th>
+                        <th class="px-4 py-2 font-semibold text-right">{{ __('Pieces') }}</th>
+                        <th class="px-4 py-2 font-semibold text-right">{{ __('Price / pc') }}</th>
+                        <th class="px-4 py-2 font-semibold text-right">{{ __('Total') }}</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach ($order->outsideWorks as $work)
+                    <tr>
+                        <td class="px-4 py-2 text-slate-600">{{ $work->entry_date->format('d M, Y') }}</td>
+                        <td class="px-4 py-2 font-semibold text-slate-800">
+                            {{ $work->work_type }}
+                            @if ($work->note)<span class="block text-xs font-normal text-slate-400">{{ $work->note }}</span>@endif
+                        </td>
+                        <td class="px-4 py-2 text-slate-600">{{ $work->party->name ?? '—' }}</td>
+                        <td class="px-4 py-2 text-right text-slate-800">{{ $work->quantity !== null ? $qty($work->quantity) : '—' }}</td>
+                        <td class="px-4 py-2 text-right text-slate-600">{{ $work->unit_price !== null ? number_format($work->unit_price, 2) : '—' }}</td>
+                        <td class="px-4 py-2 text-right font-semibold text-slate-800">{{ number_format($work->amount, 2) }}</td>
+                    </tr>
                     @endforeach
+                </tbody>
+                <tfoot>
+                    <tr class="bg-slate-50">
+                        <td colspan="5" class="px-4 py-2 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">{{ __('Total') }}</td>
+                        <td class="px-4 py-2 text-right font-bold text-slate-800">{{ number_format($outsideCost, 2) }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+            </div>
+            @endif
+
+            @if ($order->isOpen())
+            @can('production.create')
+            <form method="POST" action="{{ route('production-orders.outside-work.store', $order) }}"
+                  x-data="{
+                      qty: @js($owOld ? old('quantity') : ''),
+                      price: @js($owOld ? old('unit_price') : ''),
+                      amount: @js($owOld ? old('amount') : ''),
+                      get byPrice() { return this.price !== '' && this.price !== null },
+                      get total() { return this.byPrice ? ((parseFloat(this.qty) || 0) * (parseFloat(this.price) || 0)).toFixed(2) : this.amount },
+                  }"
+                  x-show="addWork" x-cloak
+                  class="border-t border-slate-100 p-4">
+                @csrf
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div>
+                        <x-input-label for="ow_work_type" :value="__('Work')" />
+                        <x-text-input id="ow_work_type" name="work_type" type="text" list="ow_work_types" class="mt-1 block w-full"
+                                      :value="old('work_type')" placeholder="{{ __('Embroidery, Print…') }}" required />
+                        <datalist id="ow_work_types">
+                            @foreach (\App\Models\ProductionOutsideWork::WORK_TYPES as $type)
+                            <option value="{{ $type }}">
+                            @endforeach
+                        </datalist>
+                        <x-input-error class="mt-2" :messages="$owErrors->get('work_type')" />
+                    </div>
+                    <div class="lg:col-span-2">
+                        <x-input-label for="party_id" :value="__('Vendor')" />
+                        <div class="mt-1">
+                            <x-searchable-select name="party_id" :options="$vendors" :selected="$owOld ? old('party_id') : null"
+                                                 placeholder="{{ __('Select a supplier…') }}" />
+                        </div>
+                        <x-input-error class="mt-2" :messages="$owErrors->get('party_id')" />
+                    </div>
+                    <div>
+                        <x-input-label for="ow_date" :value="__('Date')" />
+                        <x-text-input id="ow_date" name="entry_date" type="date" class="mt-1 block w-full"
+                                      :value="$owOld ? old('entry_date') : now()->toDateString()" required />
+                        <x-input-error class="mt-2" :messages="$owErrors->get('entry_date')" />
+                    </div>
+
+                    <div>
+                        <x-input-label for="ow_quantity" :value="__('Pieces')" />
+                        <input id="ow_quantity" name="quantity" type="number" step="1" min="1" x-model="qty" :required="byPrice"
+                               class="mt-1 block w-full rounded-lg border-slate-300 text-right text-sm focus:border-accent-500 focus:ring-accent-500" placeholder="0">
+                        <x-input-error class="mt-2" :messages="$owErrors->get('quantity')" />
+                    </div>
+                    <div>
+                        <x-input-label for="ow_unit_price" :value="__('Price / pc (optional)')" />
+                        <input id="ow_unit_price" name="unit_price" type="number" step="0.01" min="0.01" x-model="price"
+                               class="mt-1 block w-full rounded-lg border-slate-300 text-right text-sm focus:border-accent-500 focus:ring-accent-500" placeholder="0.00">
+                        <x-input-error class="mt-2" :messages="$owErrors->get('unit_price')" />
+                    </div>
+                    <div>
+                        <x-input-label for="ow_amount" :value="__('Total amount')" />
+                        {{-- With a price the total is worked out (and recomputed on the server); otherwise it is typed in. --}}
+                        <input id="ow_amount" type="number" step="0.01" min="0.01" :value="total" @input="amount = $event.target.value"
+                               :readonly="byPrice" :required="!byPrice" :name="byPrice ? null : 'amount'"
+                               :class="byPrice ? 'bg-slate-50 text-slate-500' : ''"
+                               class="mt-1 block w-full rounded-lg border-slate-300 text-right text-sm font-semibold focus:border-accent-500 focus:ring-accent-500" placeholder="0.00">
+                        <p class="mt-1 text-xs text-slate-400" x-show="byPrice" x-cloak>{{ __('Pieces × price') }}</p>
+                        <x-input-error class="mt-2" :messages="$owErrors->get('amount')" />
+                    </div>
+                    <div>
+                        <x-input-label for="ow_note" :value="__('Note')" />
+                        <x-text-input id="ow_note" name="note" type="text" class="mt-1 block w-full" :value="$owOld ? old('note') : ''" />
+                    </div>
                 </div>
-                @endif
-                @if ($entry->pieceWorks->isNotEmpty())
-                <div class="mt-1.5 flex flex-wrap gap-1.5">
-                    @foreach ($entry->pieceWorks as $work)
-                    <span class="inline-flex rounded-md bg-sky-50 px-2 py-0.5 text-xs text-sky-700 ring-1 ring-sky-200">
-                        {{ $work->employee->name }}: {{ $qty($work->quantity) }} {{ __('pcs') }} · {{ number_format($work->amount, 2) }}
-                    </span>
-                    @endforeach
+                <div class="mt-4 flex flex-wrap items-center gap-3">
+                    <button type="submit" class="rounded-lg bg-brand-800 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Add Outside Work') }}</button>
+                    <button type="button" @click="addWork = false" class="rounded-lg px-3 py-2 text-sm font-semibold text-slate-500 hover:bg-slate-50">{{ __('Cancel') }}</button>
+                    <span class="text-xs text-slate-400">{{ __('Owed to the vendor — pay it from Accounts → Payments.') }}</span>
                 </div>
+            </form>
+            @endcan
+            @endif
+        </div>
+        @endif
+        </div>
+
+        <div class="flex min-w-0 flex-col gap-3">
+    <!-- Numbers -->
+            <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+                <h3 class="mb-3 text-sm font-semibold text-slate-800">{{ $seesCost ? __('Cost') : __('Fabric use') }}</h3>
+                <dl class="space-y-2 text-sm">
+                    @if ($seesCost)
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('Material cost') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($materialCost, 2) }}</dd></div>
+                    @if ($cut > 0)
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('Material cost / pc') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($materialCost / $cut, 2) }}</dd></div>
+                    @endif
+                    @if ($outsideCost > 0)
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('Outside work') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($outsideCost, 2) }}</dd></div>
+                    @if ($cut > 0)
+                    <div class="flex justify-between border-t border-slate-100 pt-2"><dt class="text-slate-500">{{ __('Total cost / pc') }}</dt><dd class="font-semibold text-slate-800">{{ number_format(($materialCost + $outsideCost) / $cut, 2) }}</dd></div>
+                    @endif
+                    @endif
+                    @endif
+                    @php
+                        $fabricUnits = $fabrics->map(fn ($m) => $m->product->stockUnit?->short_name)->filter()->unique();
+                    @endphp
+                    @if ($cut > 0 && $fabricUnits->count() === 1)
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('Fabric / pc') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($fabrics->sum(fn ($m) => (float) $m->quantity) / $cut, 3) }} {{ $fabricUnits->first() }}</dd></div>
+                    @endif
+                    @if ($seesCost)
+                    <div class="flex justify-between"><dt class="text-slate-500">{{ __('Still in process (WIP)') }}</dt><dd class="font-semibold text-slate-800">{{ number_format($wipValue, 2) }}</dd></div>
+                    @if ((float) $order->wastage_value > 0)
+                    <div class="flex justify-between"><dt class="text-rose-600">{{ __('Wastage written off') }}</dt><dd class="font-semibold text-rose-600">{{ number_format($order->wastage_value, 2) }}</dd></div>
+                    @endif
+                    @endif
+                </dl>
+                @if ($order->note)
+                <p class="mt-4 border-t border-slate-100 pt-3 text-sm text-slate-600">{{ $order->note }}</p>
                 @endif
-                @if ($entry->stage === \App\Models\ProductionOrder::FINAL_STAGE && $entry->unit_cost !== null)
-                <p class="mt-1 text-xs text-slate-500">{{ __('Added to stock at :cost / pc', ['cost' => number_format($entry->unit_cost, 2)]) }}</p>
-                @endif
-                @if ($entry->note)
-                <p class="mt-1 text-sm text-slate-500">{{ $entry->note }}</p>
-                @endif
-            </li>
-            @endforeach
-        </ol>
+            </div>
+
+        <!-- History -->
+        <div class="rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
+            <h3 class="mb-4 text-sm font-semibold text-slate-800">{{ __('History') }}</h3>
+            <ol class="relative ml-2 border-l-2 border-slate-100">
+                @foreach ($order->stageEntries as $entry)
+                <li class="mb-3 ml-5 last:mb-0">
+                    <span class="absolute -left-[9px] mt-1 h-4 w-4 rounded-full ring-4 ring-white {{ $color[$entry->stage]['dot'] }}"></span>
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 {{ $color[$entry->stage]['chip'] }}">{{ __($entry->stage_label) }}</span>
+                        <span class="text-sm font-bold text-slate-800">{{ $qty($entry->quantity) }} {{ $unit }}</span>
+                        <span class="text-xs text-slate-400">{{ $entry->entry_date->format('d M, Y') }} · {{ $entry->createdBy->name ?? '—' }}</span>
+                    </div>
+                    @if ($entry->materials->isNotEmpty())
+                    <div class="mt-1.5 flex flex-wrap gap-1.5">
+                        @foreach ($entry->materials as $m)
+                        <span class="inline-flex rounded-md bg-slate-50 px-2 py-0.5 text-xs text-slate-600 ring-1 ring-slate-200">
+                            {{ $m->product->name }}: {{ $qty($m->quantity) }} {{ $m->product->stockUnit?->short_name }}
+                        </span>
+                        @endforeach
+                    </div>
+                    @endif
+                    @if ($entry->pieceWorks->isNotEmpty())
+                    <div class="mt-1.5 flex flex-wrap gap-1.5">
+                        @foreach ($entry->pieceWorks as $work)
+                        <span class="inline-flex rounded-md bg-sky-50 px-2 py-0.5 text-xs text-sky-700 ring-1 ring-sky-200">
+                            {{ $work->employee->name }}: {{ $qty($work->quantity) }} {{ __('pcs') }} · {{ number_format($work->amount, 2) }}
+                        </span>
+                        @endforeach
+                    </div>
+                    @endif
+                    @if ($entry->stage === \App\Models\ProductionOrder::FINAL_STAGE && $entry->unit_cost !== null)
+                    <p class="mt-1 text-xs text-slate-500">{{ __('Added to stock at :cost / pc', ['cost' => number_format($entry->unit_cost, 2)]) }}</p>
+                    @endif
+                    @if ($entry->note)
+                    <p class="mt-1 text-sm text-slate-500">{{ $entry->note }}</p>
+                    @endif
+                </li>
+                @endforeach
+            </ol>
+        </div>
+        </div>
     </div>
     </div>
 </x-app-layout>

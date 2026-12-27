@@ -1975,5 +1975,7 @@
     "Expand all": "সব খুলুন",
     "Collapse all": "সব বন্ধ করুন",
     ":count sizes": ":count টি সাইজ",
-    ":count own rate|:count own rates": ":countটির আলাদা রেট|:countটির আলাদা রেট"
+    ":count own rate|:count own rates": ":countটির আলাদা রেট|:countটির আলাদা রেট",
+    "Not entered": "দেওয়া হয়নি",
+    "needed before Blister / Poly": "ব্লিস্টার / পলির আগে লাগবে"
 }

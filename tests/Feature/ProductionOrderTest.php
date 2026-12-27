@@ -265,4 +265,25 @@ class ProductionOrderTest extends TestCase
             ->assertSee('waiting for sewing')
             ->assertSee('Blister / Poly');
     }
+
+    public function test_the_tracking_page_puts_the_days_work_first_and_folds_the_extras(): void
+    {
+        $this->createProduction();
+        $order = ProductionOrder::firstOrFail();
+        $html = $this->get(route('production-orders.show', $order))->assertOk()->getContent();
+
+        // Updating progress is the job: it comes before materials, cost and history.
+        $this->assertLessThan(strpos($html, 'Material Used'), strpos($html, 'Update Progress'));
+        $this->assertLessThan(strpos($html, 'History'), strpos($html, 'Material Used'));
+
+        // The outside-work form waits behind a button until it is wanted...
+        $this->assertStringContainsString('x-data="{ addWork: false }"', $html);
+        $this->assertStringContainsString('Add Outside Work', $html);
+
+        // ...and stays open when a save came back with an error.
+        $this->from(route('production-orders.show', $order))
+            ->post(route('production-orders.outside-work.store', $order), ['work_type' => 'Print', 'entry_date' => '2026-10-05']);
+        $this->get(route('production-orders.show', $order))->assertOk()
+            ->assertSee('x-data="{ addWork: true }"', false);
+    }
 }
