@@ -178,4 +178,76 @@ class SalesOrderTest extends TestCase
             ->assertSee('KTS-1-01-STD')->assertSee('Scan');
         $this->get(route('sales-orders.show', $order))->assertOk()->assertSee('KTS-1-01-STD');
     }
+
+    private function orderWithPayment(array $payment)
+    {
+        return $this->post(route('sales-orders.store'), $payment + [
+            'site_id' => $this->outlet->id,
+            'party_id' => $this->customer->id,
+            'order_date' => '2026-10-05',
+            'discount' => 500,
+            'items' => [['item' => "lot-{$this->lotA->id}", 'quantity' => 20, 'unit_price' => 250]],
+        ]);
+    }
+
+    public function test_a_partial_payment_taken_with_the_order_is_collected_and_left_due_after_delivery(): void
+    {
+        $cash = LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->orderWithPayment(['payment_status' => 'partial', 'paid_amount' => 1500, 'ledger_account_id' => $cash->id])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $order = SalesOrder::sole();
+
+        $collection = \App\Models\Collection::sole();
+        $this->assertSame($order->id, $collection->sales_order_id);
+        $this->assertEquals(1500, (float) $collection->amount);
+        $this->assertEquals(1500, $order->paidAmount());
+        $this->assertEquals(3000, $order->dueAmount());
+        $this->assertEquals(1500, $this->balance('cash_in_hand'));
+        // Paid before delivery: the customer is in credit until billed.
+        $this->assertEquals(-1500, $this->customer->receivableBalance());
+
+        $this->post(route('sales-orders.deliver', $order))->assertSessionHas('success');
+        $this->assertEquals(3000, $this->customer->fresh()->receivableBalance());
+
+        $this->get(route('sales-orders.show', $order))->assertOk()
+            ->assertSee('Partially paid')->assertSee('1,500.00')->assertSee('3,000.00')
+            ->assertSee($collection->collection_no);
+    }
+
+    public function test_a_fully_paid_order_collects_the_total_and_a_due_order_collects_nothing(): void
+    {
+        $cash = LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->orderWithPayment(['payment_status' => 'paid', 'ledger_account_id' => $cash->id])->assertSessionHasNoErrors();
+        $this->assertEquals(4500, (float) \App\Models\Collection::sole()->amount);
+        $this->assertEquals(0, SalesOrder::sole()->dueAmount());
+
+        $this->orderWithPayment(['payment_status' => 'due'])->assertSessionHasNoErrors();
+        $this->assertSame(1, \App\Models\Collection::count());
+    }
+
+    public function test_a_partial_payment_must_be_less_than_the_total_and_name_where_the_money_went(): void
+    {
+        $cash = LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->orderWithPayment(['payment_status' => 'partial', 'paid_amount' => 4500, 'ledger_account_id' => $cash->id])
+            ->assertSessionHasErrors('paid_amount');
+        $this->orderWithPayment(['payment_status' => 'partial', 'paid_amount' => 0, 'ledger_account_id' => $cash->id])
+            ->assertSessionHasErrors('paid_amount');
+        $this->orderWithPayment(['payment_status' => 'paid'])->assertSessionHasErrors('ledger_account_id');
+        $this->assertSame(0, SalesOrder::count());
+    }
+
+    public function test_a_manager_can_take_the_payment_with_the_order(): void
+    {
+        $manager = User::factory()->create();
+        $manager->assignRole('Manager');
+        $cash = LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->actingAs($manager)->get(route('sales-orders.create', ['site_id' => $this->outlet->id]))->assertOk()
+            ->assertSee('name="payment_status"', false)->assertSee('Cash in Hand');
+        $this->orderWithPayment(['payment_status' => 'paid', 'ledger_account_id' => $cash->id])->assertSessionHasNoErrors();
+        $this->assertSame(1, \App\Models\Collection::count());
+    }
 }

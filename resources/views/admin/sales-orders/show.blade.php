@@ -1,4 +1,6 @@
-@php($qty = fn ($v) => rtrim(rtrim(number_format((float) $v, 4), '0'), '.') ?: '0')
+@php
+    $qty = fn ($v) => rtrim(rtrim(number_format((float) $v, 4), '0'), '.') ?: '0';
+@endphp
 <x-app-layout>
     <x-slot name="title">{{ $order->order_no }}</x-slot>
     <x-slot name="header">
@@ -48,7 +50,15 @@
                 @endif
             </div>
 
-            @include('admin.sales-orders.partials.status', ['status' => $order->status])
+            <div class="flex flex-col items-end gap-2">
+                @include('admin.sales-orders.partials.status', ['status' => $order->status])
+                @php
+                    $payStatus = $order->paymentStatus();
+                @endphp
+                <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 {{ ['paid' => 'bg-emerald-50 text-emerald-700 ring-emerald-200', 'partial' => 'bg-amber-50 text-amber-700 ring-amber-200', 'due' => 'bg-rose-50 text-rose-600 ring-rose-200'][$payStatus] }}">
+                    {{ ['paid' => __('Paid'), 'partial' => __('Partially paid'), 'due' => __('Not paid')][$payStatus] }}
+                </span>
+            </div>
         </div>
 
         @if ($order->status === 'pending')
@@ -101,7 +111,9 @@
                         <span class="block font-mono text-xs text-slate-400">{{ $item->lot?->lot_no ?? ($item->productVariant->sku ?? $item->product->sku) }}</span>
                     </td>
                     @if ($order->status === 'pending')
-                    @php($short = $balances[$item->id] < (float) $item->quantity)
+                    @php
+                        $short = $balances[$item->id] < (float) $item->quantity;
+                    @endphp
                     <td class="px-5 py-3 text-right {{ $short ? 'font-semibold text-rose-600' : 'text-slate-600' }}">
                         {{ $qty($balances[$item->id]) }}
                         @if ($short)
@@ -115,7 +127,9 @@
                 </tr>
                 @endforeach
             </tbody>
-            @php($span = $order->status === 'pending' ? 4 : 3)
+            @php
+                $span = $order->status === 'pending' ? 4 : 3;
+            @endphp
             <tfoot class="border-t border-slate-200 text-sm">
                 <tr>
                     <td colspan="{{ $span }}" class="px-5 py-2 text-right text-slate-500">{{ __('Subtotal') }}</td>
@@ -131,6 +145,21 @@
                     <td colspan="{{ $span }}" class="px-5 py-3 text-right font-semibold text-slate-700">{{ __('Total') }}</td>
                     <td class="px-5 py-3 text-right text-base font-bold text-brand-900">{{ number_format($order->total, 2) }}</td>
                 </tr>
+                @if ($order->collections->isNotEmpty())
+                <tr>
+                    <td colspan="{{ $span }}" class="px-5 py-2 text-right text-slate-500">
+                        {{ __('Paid') }}
+                        <span class="text-xs text-slate-400">
+                            (@foreach ($order->collections as $c)@can('accounts.view')<a href="{{ route('collections.show', $c) }}" class="font-mono text-accent-700 hover:underline">{{ $c->collection_no }}</a>@else<span class="font-mono">{{ $c->collection_no }}</span>@endcan{{ $loop->last ? '' : ', ' }}@endforeach)
+                        </span>
+                    </td>
+                    <td class="px-5 py-2 text-right font-semibold text-emerald-700">{{ number_format($order->paidAmount(), 2) }}</td>
+                </tr>
+                <tr>
+                    <td colspan="{{ $span }}" class="px-5 py-2 text-right font-semibold text-slate-700">{{ __('Due') }}</td>
+                    <td class="px-5 py-2 text-right font-bold {{ $order->dueAmount() > 0 ? 'text-rose-600' : 'text-slate-800' }}">{{ number_format($order->dueAmount(), 2) }}</td>
+                </tr>
+                @endif
             </tfoot>
         </table>
         </div>

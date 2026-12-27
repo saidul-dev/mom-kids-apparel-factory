@@ -12,6 +12,7 @@ class Collection extends Model
         'collection_no',
         'party_id',
         'project_id',
+        'sales_order_id',
         'ledger_account_id',
         'amount',
         'waiver',
@@ -35,6 +36,11 @@ class Collection extends Model
     public function project(): BelongsTo
     {
         return $this->belongsTo(Project::class);
+    }
+
+    public function salesOrder(): BelongsTo
+    {
+        return $this->belongsTo(SalesOrder::class);
     }
 
     public function account(): BelongsTo

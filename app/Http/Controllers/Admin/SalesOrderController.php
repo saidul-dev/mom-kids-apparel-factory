@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Concerns\ResolvesStockItems;
 use App\Http\Controllers\Controller;
+use App\Models\Collection;
+use App\Models\LedgerAccount;
 use App\Models\Party;
 use App\Models\SalesOrder;
 use App\Models\Site;
@@ -14,6 +16,7 @@ use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -68,7 +71,11 @@ class SalesOrderController extends Controller implements HasMiddleware
             $itemOptions = $itemOptions->map(fn ($o) => array_merge($o, ['cost' => null]));
         }
 
-        return view('admin.sales-orders.create', compact('sites', 'customers', 'site', 'itemOptions'));
+        // Where money taken with the order goes — Cash in Hand first.
+        $accounts = LedgerAccount::where('group', 'cash_bank')->where('status', true)
+            ->orderByRaw("code = 'cash_in_hand' desc")->orderBy('name')->get(['id', 'name']);
+
+        return view('admin.sales-orders.create', compact('sites', 'customers', 'site', 'itemOptions', 'accounts'));
     }
 
     public function store(Request $request)
@@ -83,6 +90,10 @@ class SalesOrderController extends Controller implements HasMiddleware
             'items.*.item' => ['required', 'string', 'distinct'],
             'items.*.quantity' => ['required', 'numeric', 'min:0.0001'],
             'items.*.unit_price' => ['required', 'numeric', 'min:0'],
+            // Money taken with the order: nothing, part of it, or all of it.
+            'payment_status' => ['nullable', Rule::in(['due', 'partial', 'paid'])],
+            'paid_amount' => ['nullable', 'numeric', 'min:0'],
+            'ledger_account_id' => ['nullable', 'integer'],
         ]);
 
         $party = Party::findOrFail($validated['party_id']);
@@ -115,7 +126,10 @@ class SalesOrderController extends Controller implements HasMiddleware
             throw ValidationException::withMessages(['discount' => 'Discount cannot exceed the subtotal.']);
         }
 
-        $order = DB::transaction(function () use ($validated, $rows, $subtotal, $discount, $party) {
+        $total = round($subtotal - $discount, 2);
+        [$paid, $account] = $this->paymentTaken($validated, $total);
+
+        $order = DB::transaction(function () use ($validated, $rows, $subtotal, $discount, $party, $paid, $account) {
             $order = SalesOrder::create([
                 'order_no' => 'PENDING',
                 'site_id' => $validated['site_id'],
@@ -129,6 +143,10 @@ class SalesOrderController extends Controller implements HasMiddleware
                 'created_by' => Auth::id(),
             ]);
             $order->update(['order_no' => 'SO-'.str_pad($order->id, 6, '0', STR_PAD_LEFT)]);
+
+            if ($paid > 0) {
+                $this->collect($order, $party, $account, $paid);
+            }
 
             foreach ($rows as $row) {
                 $order->items()->create([
@@ -146,6 +164,69 @@ class SalesOrderController extends Controller implements HasMiddleware
 
         return redirect()->route('sales-orders.show', $order)
             ->with('success', "Order {$order->order_no} created — deliver it once the goods are ready.");
+    }
+
+    /**
+     * What was paid with the order and into which cash/bank account.
+     *
+     * @return array{0: float, 1: ?LedgerAccount}
+     */
+    protected function paymentTaken(array $validated, float $total): array
+    {
+        $status = $validated['payment_status'] ?? 'due';
+        if ($status === 'due' || $total <= 0) {
+            return [0.0, null];
+        }
+
+        $paid = $status === 'paid' ? $total : round((float) ($validated['paid_amount'] ?? 0), 2);
+        if ($status === 'partial' && ($paid <= 0 || $paid >= $total)) {
+            throw ValidationException::withMessages([
+                'paid_amount' => 'A part payment is more than 0 and less than the order total ('.number_format($total, 2).').',
+            ]);
+        }
+
+        $account = LedgerAccount::where('group', 'cash_bank')->where('status', true)
+            ->find($validated['ledger_account_id'] ?? null);
+        if (! $account) {
+            throw ValidationException::withMessages(['ledger_account_id' => 'Pick where the money was received (cash or bank).']);
+        }
+
+        return [$paid, $account];
+    }
+
+    /**
+     * Book the money as a collection from the customer. Taken before
+     * delivery it leaves them in credit; delivery's bill then nets it off.
+     */
+    protected function collect(SalesOrder $order, Party $party, LedgerAccount $account, float $amount): Collection
+    {
+        $collection = Collection::create([
+            'collection_no' => 'PENDING',
+            'party_id' => $party->id,
+            'sales_order_id' => $order->id,
+            'ledger_account_id' => $account->id,
+            'amount' => $amount,
+            'waiver' => 0,
+            'collection_date' => $order->order_date,
+            'note' => "With order {$order->order_no}",
+            'created_by' => Auth::id(),
+        ]);
+        $collection->update(['collection_no' => 'COL-'.str_pad($collection->id, 6, '0', STR_PAD_LEFT)]);
+
+        LedgerService::post([
+            'type' => 'payment_in',
+            'date' => $order->order_date->toDateString(),
+            'site_id' => $account->site_id ?? $order->site_id,
+            'narration' => "Collection from {$party->name} ({$collection->collection_no}) with order {$order->order_no}",
+            'reference' => $collection,
+            'created_by' => Auth::id(),
+            'lines' => [
+                ['account' => $account, 'debit' => $amount],
+                ['account' => 'accounts_receivable', 'party_id' => $party->id, 'credit' => $amount],
+            ],
+        ]);
+
+        return $collection;
     }
 
     /**
@@ -170,7 +251,7 @@ class SalesOrderController extends Controller implements HasMiddleware
     public function show(SalesOrder $salesOrder)
     {
         $salesOrder->load([
-            'site', 'party', 'createdBy', 'deliveredBy', 'ledgerTransactions',
+            'site', 'party', 'createdBy', 'deliveredBy', 'ledgerTransactions', 'collections',
             'items.product.stockUnit', 'items.productVariant.attributeValues', 'items.lot',
         ]);
 

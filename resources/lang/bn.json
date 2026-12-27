@@ -1979,5 +1979,11 @@
     "Not entered": "দেওয়া হয়নি",
     "needed before Blister / Poly": "ব্লিস্টার / পলির আগে লাগবে",
     "A number alone gets the item code in front (2 → P-001-02), and the size is added to the end. A lot no already entered for a size adds to that lot at its cost.": "শুধু নম্বর লিখলে সামনে আইটেম কোড বসে যায় (2 → P-001-02), আর শেষে সাইজ যোগ হয়। কোনো সাইজের আগে দেওয়া লট নং দিলে পিসগুলো সেই লটেই তার খরচে যোগ হয়।",
-    "adds to this lot": "এই লটে যোগ হবে"
+    "adds to this lot": "এই লটে যোগ হবে",
+    "Partially paid": "আংশিক পরিশোধ",
+    "Not paid": "পরিশোধ হয়নি",
+    "Amount received": "যত টাকা পেয়েছেন",
+    "Received in": "টাকা কোথায় জমা হলো",
+    "Scan or pick a lot to add it to the order.": "অর্ডারে যোগ করতে একটি লট স্ক্যান করুন বা বেছে নিন।",
+    "A part payment is more than 0 and less than the order total (:total).": "আংশিক পরিশোধ ০-এর বেশি এবং অর্ডারের মোট (:total)-এর কম হতে হবে।"
 }

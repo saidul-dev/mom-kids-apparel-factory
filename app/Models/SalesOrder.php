@@ -55,6 +55,34 @@ class SalesOrder extends Model
         return $this->hasMany(SalesOrderItem::class);
     }
 
+    /** Payments taken against this order (with it, or later). */
+    public function collections(): HasMany
+    {
+        return $this->hasMany(Collection::class);
+    }
+
+    public function paidAmount(): float
+    {
+        return round((float) $this->collections()->sum('amount'), 2);
+    }
+
+    public function dueAmount(): float
+    {
+        return max(round((float) $this->total - $this->paidAmount(), 2), 0);
+    }
+
+    /** paid, partial or due. */
+    public function paymentStatus(): string
+    {
+        $paid = $this->paidAmount();
+
+        return match (true) {
+            $paid <= 0 => 'due',
+            $paid + 0.004 >= (float) $this->total => 'paid',
+            default => 'partial',
+        };
+    }
+
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
