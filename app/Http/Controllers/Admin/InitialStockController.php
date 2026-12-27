@@ -124,6 +124,8 @@ class InitialStockController extends Controller implements HasMiddleware
             ->get()
             ->mapWithKeys(fn ($r) => [$r->product_id.'-'.($r->product_variant_id ?? 0) => (float) $r->balance]);
 
+        $lots = Lot::orderBy('lot_no')->get(['product_id', 'lot_no'])->groupBy('product_id');
+
         return Product::with(['stockUnit', 'variants' => fn ($q) => $q->where('status', true), 'variants.attributeValues'])
             ->where('type', 'finished_good')->where('status', true)
             ->orderBy('name')->get()
@@ -131,6 +133,9 @@ class InitialStockController extends Controller implements HasMiddleware
                 'id' => $p->id,
                 'name' => $p->name,
                 'sku' => $p->sku,
+                // So each row can show the lot no it will get before saving.
+                'next_base' => Lot::nextBaseNo($p),
+                'lots' => ($lots[$p->id] ?? collect())->pluck('lot_no')->values()->all(),
                 'unit' => $p->stockUnit?->short_name ?? 'pcs',
                 'sizes' => $p->has_variants
                     ? $p->variants
@@ -139,12 +144,14 @@ class InitialStockController extends Controller implements HasMiddleware
                         ->map(fn ($v) => [
                             'variant_id' => $v->id,
                             'label' => $v->label,
+                            'suffix' => Lot::sizeSuffix($v),
                             'balance' => round($balances[$p->id.'-'.$v->id] ?? 0, 2),
                             'cost' => round((float) ($v->estimated_cost ?: $p->estimated_cost), 2),
                         ])
                     : [[
                         'variant_id' => null,
                         'label' => __('All pieces'),
+                        'suffix' => Lot::sizeSuffix(null),
                         'balance' => round($balances[$p->id.'-0'] ?? 0, 2),
                         'cost' => round((float) $p->estimated_cost, 2),
                     ]],
@@ -160,7 +167,7 @@ class InitialStockController extends Controller implements HasMiddleware
 
         // Typed lot no, or the item's next one (P-001-03). A lot no belongs
         // to one item — the bundle label must not point at two.
-        $baseNo = filled($validated['lot_no'] ?? null) ? trim($validated['lot_no']) : Lot::nextBaseNo($product);
+        $baseNo = Lot::baseFromInput($product, $validated['lot_no'] ?? null);
         if (Lot::where('base_no', $baseNo)->where('product_id', '!=', $product->id)->exists()) {
             throw ValidationException::withMessages(['lot_no' => "Lot {$baseNo} belongs to another item."]);
         }

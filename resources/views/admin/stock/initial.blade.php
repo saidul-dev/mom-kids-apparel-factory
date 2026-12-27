@@ -46,6 +46,16 @@
                   garments: @js($garments),
                   product: null,
                   rows: [],
+                  lotInput: @js(old('kind') === 'garment' ? (string) old('lot_no') : ''),
+                  // Same rule as the server: blank = next number, a bare number gets the item code.
+                  get baseNo() {
+                      const v = this.lotInput.trim();
+                      if (! this.product) return '';
+                      if (v === '') return this.product.next_base;
+                      return /^\d+$/.test(v) ? this.product.sku + '-' + v.padStart(2, '0') : v;
+                  },
+                  lotNoFor(row) { return this.baseNo + '-' + row.suffix },
+                  isExisting(row) { return this.product && this.product.lots.includes(this.lotNoFor(row)) },
                   pick(id) {
                       this.product = this.garments.find(g => String(g.id) === String(id)) || null;
                       this.rows = this.product ? this.product.sizes.map(s => ({ ...s, quantity: '', unit_cost: s.cost > 0 ? s.cost : '', price: '' })) : [];
@@ -79,8 +89,8 @@
                         </div>
                         <div class="mt-4">
                             <x-input-label for="lot_no" :value="__('Lot / Production No (optional)')" />
-                            <x-text-input id="lot_no" name="lot_no" type="text" class="mt-1 block w-full sm:w-72" :value="old('lot_no')" placeholder="{{ __('Blank = next number of the item') }}" />
-                            <p class="mt-1 text-xs text-slate-400">{{ __('The size is added to the end, e.g. P-001-03-16. A lot no already entered for a size adds to that lot at its cost.') }}</p>
+                            <x-text-input id="lot_no" name="lot_no" type="text" class="mt-1 block w-full sm:w-72" x-model="lotInput" placeholder="{{ __('Blank = next number of the item') }}" />
+                            <p class="mt-1 text-xs text-slate-400">{{ __('A number alone gets the item code in front (2 → P-001-02), and the size is added to the end. A lot no already entered for a size adds to that lot at its cost.') }}</p>
                             <x-input-error class="mt-1" :messages="$errors->get('lot_no')" />
                         </div>
                     </div>
@@ -98,6 +108,12 @@
                                  :class="parseFloat(row.quantity) > 0 && 'bg-accent-50/40'">
                                 <div>
                                     <span class="font-semibold text-slate-800" x-text="row.label"></span>
+                                    {{-- The lot this size's pieces go into. --}}
+                                    <span x-show="parseFloat(row.quantity) > 0" x-cloak class="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                                        <span class="text-slate-400">{{ __('Lot no') }}</span>
+                                        <span class="rounded-md bg-brand-50 px-1.5 py-0.5 font-mono font-semibold text-brand-800 ring-1 ring-brand-100" x-text="lotNoFor(row)"></span>
+                                        <span x-show="isExisting(row)" class="font-semibold text-amber-600">{{ __('adds to this lot') }}</span>
+                                    </span>
                                     <input type="hidden" :name="'sizes[' + i + '][variant_id]'" :value="row.variant_id ?? ''">
                                 </div>
                                 <span class="text-right text-sm text-slate-500"><span class="sm:hidden">{{ __('In stock') }} </span><span x-text="row.balance"></span></span>

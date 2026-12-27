@@ -150,4 +150,32 @@ class OpeningQuantityTest extends TestCase
             'materials' => [['item' => 'variant-'.$this->variant('1-2')->id, 'quantity' => 1, 'unit_cost' => 1]],
         ])->assertSessionHasErrors('materials.0.item');
     }
+
+    public function test_a_bare_number_gets_the_item_code_in_front(): void
+    {
+        $this->garment([['variant_id' => $this->variant('1-2')->id, 'quantity' => 5, 'unit_cost' => 300]], ['lot_no' => '2'])
+            ->assertSessionHasNoErrors();
+        $this->garment([['variant_id' => $this->variant('3-4')->id, 'quantity' => 5, 'unit_cost' => 300]], ['lot_no' => '07'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(['FRK-02-1-2', 'FRK-07-3-4'], Lot::orderBy('id')->pluck('lot_no')->all());
+        $this->assertSame('FRK-02', Lot::first()->base_no);
+    }
+
+    public function test_the_page_knows_each_sizes_lot_no_before_saving(): void
+    {
+        $this->garment([['variant_id' => $this->variant('1-2')->id, 'quantity' => 5, 'unit_cost' => 300]])->assertSessionHasNoErrors();
+
+        // What the rows need to show the lot no a size will get: the item's
+        // next number, each size's ending and the lots it already has.
+        $this->get(route('stock.initial.index', ['site_id' => $this->factory->id]))->assertOk()
+            ->assertViewHas('garments', function ($garments) {
+                $frock = collect($garments)->firstWhere('sku', 'FRK');
+
+                return $frock['next_base'] === 'FRK-02'
+                    && collect($frock['sizes'])->pluck('suffix')->all() === ['1-2', '3-4']
+                    && $frock['lots'] === ['FRK-01-1-2'];
+            })
+            ->assertSee('lotNoFor(row)', false);
+    }
 }

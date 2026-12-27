@@ -51,6 +51,24 @@ class Lot extends Model
         return $prefix.str_pad((string) ($max + 1), 2, '0', STR_PAD_LEFT);
     }
 
+    /**
+     * The base no a person typed: blank is the item's next number, a bare
+     * number gets the item code in front (2 → P-001-02), anything else is
+     * kept as written.
+     */
+    public static function baseFromInput(Product $product, ?string $input): string
+    {
+        $input = trim((string) $input);
+
+        if ($input === '') {
+            return static::nextBaseNo($product);
+        }
+
+        return preg_match('/^\d+$/', $input)
+            ? $product->sku.'-'.str_pad($input, 2, '0', STR_PAD_LEFT)
+            : $input;
+    }
+
     /** The lot number of one size: base no + size — P-001-01-16-18-20. */
     public static function numberFor(string $baseNo, ?ProductVariant $variant): string
     {
