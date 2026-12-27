@@ -141,4 +141,17 @@ class LotFlowsTest extends TestCase
         $this->get(route('products.barcode', ['lot' => $this->lot->id]))->assertOk()
             ->assertSee('FRK-01-STD')->assertSee('CODE128');
     }
+
+    public function test_the_lots_page_keeps_the_inventory_menu_open(): void
+    {
+        $html = $this->get(route('lots.index'))->assertOk()->getContent();
+
+        // The Inventory dropdown is the one holding the Lots link: it opens
+        // and shows as the active menu while the lots page is on screen.
+        $start = strpos($html, 'x-data="{ open: true }"');
+        $this->assertNotFalse($start, 'No sidebar menu is open on the lots page.');
+        $menu = substr($html, $start, strpos($html, '</div>', strpos($html, 'x-collapse', $start)) - $start);
+        $this->assertStringContainsString('Inventory', $menu);
+        $this->assertStringContainsString('href="'.route('lots.index').'"', $menu);
+    }
 }
