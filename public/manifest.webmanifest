@@ -1,0 +1,17 @@
+{
+    "name": "Mom & Kids Apparel",
+    "short_name": "Mom & Kids",
+    "description": "Factory to outlet — production, stock, sales and HR.",
+    "id": "/",
+    "start_url": "/admin/dashboard",
+    "scope": "/",
+    "display": "standalone",
+    "orientation": "any",
+    "background_color": "#081c4e",
+    "theme_color": "#081c4e",
+    "icons": [
+        { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+        { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+        { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    ]
+}

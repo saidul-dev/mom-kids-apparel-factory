@@ -12,6 +12,7 @@
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=figtree:400,500,600,700&display=swap" rel="stylesheet" />
 
+    @include('partials.pwa-head')
     <!-- Scripts -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
@@ -502,6 +503,8 @@
                 </div>
 
                 <div class="ml-auto flex items-center gap-1.5 sm:gap-3 shrink-0">
+                    <x-install-app />
+
                     <!-- Visit website -->
                     <a href="{{ route('home') }}" target="_blank" rel="noopener"
                         class="hidden sm:flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-brand-800 ring-1 ring-slate-200 hover:bg-slate-50">
@@ -789,6 +792,9 @@
 
             <!-- Page Content -->
             <main class="flex-1 min-w-0 px-4 sm:px-6 py-6 {{ $appMode ? 'max-lg:pb-28' : '' }}">
+                @if ($appMode && request()->routeIs('dashboard'))
+                <div class="lg:hidden"><x-install-app variant="banner" /></div>
+                @endif
                 {{ $slot }}
             </main>
         </div>
@@ -857,6 +863,7 @@
         })();
     </script>
     @endif
+    <x-install-app-help />
 </body>
 
 </html>

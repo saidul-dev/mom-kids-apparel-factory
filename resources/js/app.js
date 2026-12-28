@@ -1,5 +1,6 @@
 import './bootstrap';
 import { compressImage } from './image-compress';
+import { registerInstallApp } from './install-app';
 
 import Alpine from 'alpinejs';
 import collapse from '@alpinejs/collapse';
@@ -8,6 +9,7 @@ import JsBarcode from 'jsbarcode';
 import 'trix';
 
 Alpine.plugin(collapse);
+registerInstallApp(Alpine);
 
 Alpine.store('sidebar', {
     collapsed: localStorage.getItem('sidebar-collapsed') === '1',
