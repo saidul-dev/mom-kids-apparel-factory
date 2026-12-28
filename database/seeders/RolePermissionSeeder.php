@@ -87,15 +87,14 @@ class RolePermissionSeeder extends Seeder
             'production.view', 'production.create',
         ]);
 
-        // Runs an outlet: sells to customers and takes their payment,
-        // receives stock sent from the factory, and sees their own team's
-        // attendance and leave. No purchases, production or accounts.
+        // Runs an outlet: sells to customers and takes their payment and
+        // receives stock sent from the factory. No purchases, production,
+        // accounts or HR data.
         Role::findOrCreate('Shop Manager')->syncPermissions([
             'inventory.view', 'inventory.approve',
             'parties.view', 'parties.create', 'parties.edit',
             'sales.view', 'sales.create', 'sales.edit', 'sales.approve',
             'tasks.view', 'tasks.create', 'tasks.edit',
-            'hrm.view', 'hrm.approve',
             'reports.view',
         ]);
 

@@ -165,6 +165,10 @@ class DemoAccountsTest extends TestCase
         $this->assertTrue($shop->hasPermissionTo('inventory.view'));
         $this->assertFalse($shop->hasPermissionTo('production.view'));
         $this->assertFalse($shop->hasPermissionTo('accounts.view'));
+        // No HR data at the shop.
+        $this->assertFalse($shop->hasPermissionTo('hrm.view'));
+        $this->assertFalse($shop->hasPermissionTo('hrm.approve'));
+        $this->assertFalse($shop->hasPermissionTo('employees.view'));
         $this->assertTrue(\Spatie\Permission\Models\Role::findByName('Factory Manager')->hasPermissionTo('production.approve'));
     }
 
