@@ -2,11 +2,15 @@
 
 namespace App\Models;
 
+use App\Services\LedgerService;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Money paid to an employee ahead of salary. Each payroll run from
@@ -35,6 +39,78 @@ class SalaryAdvance extends Model
         'amount' => 'decimal:2',
         'installment' => 'decimal:2',
     ];
+
+    /**
+     * Pay an advance out (Dr Employee Advance / Cr the cash-bank account);
+     * payroll from $start then cuts $installment a month, or the whole
+     * balance when it is null.
+     */
+    public static function give(Employee $employee, string $date, float $amount, ?float $installment, Carbon $start, LedgerAccount $paidFrom, ?string $note = null): self
+    {
+        return DB::transaction(function () use ($employee, $date, $amount, $installment, $start, $paidFrom, $note) {
+            $advance = static::create([
+                'advance_no' => static::nextNumber(),
+                'employee_id' => $employee->id,
+                'site_id' => $employee->site_id,
+                'advance_date' => $date,
+                'amount' => $amount,
+                'installment' => $installment,
+                'start_month' => $start->month,
+                'start_year' => $start->year,
+                'paid_from_account_id' => $paidFrom->id,
+                'note' => $note,
+                'created_by' => Auth::id(),
+            ]);
+
+            $transaction = LedgerService::post([
+                'type' => 'salary_advance',
+                'date' => $date,
+                'site_id' => $employee->site_id,
+                'narration' => "Salary advance to {$employee->name} ({$advance->advance_no})",
+                'reference' => $advance,
+                'created_by' => Auth::id(),
+                'lines' => [
+                    ['account' => LedgerAccount::where('code', 'employee_advance')->firstOrFail(), 'debit' => $amount],
+                    ['account' => $paidFrom, 'credit' => $amount],
+                ],
+            ]);
+
+            $advance->update(['ledger_transaction_id' => $transaction->id]);
+
+            static::refreshDraftCut($advance);
+
+            return $advance;
+        });
+    }
+
+    /**
+     * A draft payroll for the advance's first month was made before the
+     * advance: put the new cut on the employee's line there, so the draft
+     * shows it without being made again.
+     */
+    protected static function refreshDraftCut(self $advance): void
+    {
+        $run = PayrollRun::where('site_id', $advance->site_id)
+            ->where('month', $advance->start_month)
+            ->where('year', $advance->start_year)
+            ->where('status', 'draft')
+            ->first();
+
+        $item = $run?->items()->where('employee_id', $advance->employee_id)->first();
+
+        if (! $item) {
+            return;
+        }
+
+        $item->advance_recovery = min(
+            static::dueFor($advance->employee_id, $run->month, $run->year),
+            max($item->earnedAmount(), 0)
+        );
+        $item->recomputeNet();
+        $item->save();
+
+        $run->update(['total_amount' => $run->items()->sum('net_amount')]);
+    }
 
     public static function nextNumber(): string
     {
@@ -90,7 +166,7 @@ class SalaryAdvance extends Model
 
     public function startLabel(): string
     {
-        return \Carbon\Carbon::create($this->start_year, $this->start_month, 1)->format('F Y');
+        return Carbon::create($this->start_year, $this->start_month, 1)->format('F Y');
     }
 
     /**

@@ -1995,5 +1995,8 @@
     "Not for a particular purchase": "নির্দিষ্ট কোনো পারচেজের না",
     "Picked, the money shows as paid on that purchase.": "বেছে নিলে টাকাটা ওই পারচেজে পরিশোধ হিসেবে দেখাবে।",
     "Search above and pick an item to add it.": "উপরে খুঁজে একটি আইটেম বেছে নিলে এখানে যোগ হবে।",
-    "What is not paid now stays on the supplier's payable balance — pay it later from this purchase or Accounts → Payments.": "এখন যা দেওয়া হলো না তা সাপ্লায়ারের পাওনায় থাকবে — পরে এই পারচেজ থেকে বা অ্যাকাউন্টস → পেমেন্ট থেকে দিন।"
+    "What is not paid now stays on the supplier's payable balance — pay it later from this purchase or Accounts → Payments.": "এখন যা দেওয়া হলো না তা সাপ্লায়ারের পাওনায় থাকবে — পরে এই পারচেজ থেকে বা অ্যাকাউন্টস → পেমেন্ট থেকে দিন।",
+    "Paid here counts as an advance — the month's payroll cuts it from the piece earnings.": "এখানে দেওয়া টাকা অগ্রিম হিসেবে ধরা হয় — মাসের বেতন থেকে পিসের আয় থেকে কেটে নেওয়া হবে।",
+    "Paid in these dates": "এই তারিখগুলোতে দেওয়া",
+    "Save Payment": "পেমেন্ট সেভ করুন"
 }

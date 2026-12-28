@@ -188,6 +188,7 @@ Route::prefix('admin')->group(function () {
         Route::get('/piece-rates', [PieceRateController::class, 'index'])->name('piece-rates.index');
         Route::put('/piece-rates', [PieceRateController::class, 'update'])->name('piece-rates.update');
         Route::get('/piece-works', [PieceWorkController::class, 'index'])->name('piece-works.index');
+        Route::post('/piece-works/payments', [PieceWorkController::class, 'pay'])->name('piece-works.payments.store');
         Route::resource('payroll-runs', PayrollRunController::class)->only(['index', 'create', 'store', 'show', 'destroy']);
         Route::patch('/payroll-runs/{payrollRun}/approve', [PayrollRunController::class, 'approve'])->name('payroll-runs.approve');
         Route::patch('/payroll-runs/{payrollRun}/items/{item}', [PayrollRunController::class, 'updateItem'])->name('payroll-runs.items.update');

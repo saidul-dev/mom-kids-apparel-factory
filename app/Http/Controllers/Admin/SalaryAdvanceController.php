@@ -6,12 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Employee;
 use App\Models\LedgerAccount;
 use App\Models\SalaryAdvance;
-use App\Services\LedgerService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -83,38 +81,15 @@ class SalaryAdvanceController extends Controller implements HasMiddleware
         $paidFrom = LedgerAccount::where('group', 'cash_bank')->findOrFail($validated['paid_from_account_id']);
         $start = Carbon::createFromFormat('Y-m', $validated['start_month'])->startOfMonth();
 
-        $advance = DB::transaction(function () use ($validated, $employee, $paidFrom, $start) {
-            $advance = SalaryAdvance::create([
-                'advance_no' => SalaryAdvance::nextNumber(),
-                'employee_id' => $employee->id,
-                'site_id' => $employee->site_id,
-                'advance_date' => $validated['advance_date'],
-                'amount' => $validated['amount'],
-                'installment' => $validated['installment'] ?? null,
-                'start_month' => $start->month,
-                'start_year' => $start->year,
-                'paid_from_account_id' => $paidFrom->id,
-                'note' => $validated['note'] ?? null,
-                'created_by' => Auth::id(),
-            ]);
-
-            $transaction = LedgerService::post([
-                'type' => 'salary_advance',
-                'date' => $validated['advance_date'],
-                'site_id' => $employee->site_id,
-                'narration' => "Salary advance to {$employee->name} ({$advance->advance_no})",
-                'reference' => $advance,
-                'created_by' => Auth::id(),
-                'lines' => [
-                    ['account' => LedgerAccount::where('code', 'employee_advance')->firstOrFail(), 'debit' => $validated['amount']],
-                    ['account' => $paidFrom, 'credit' => $validated['amount']],
-                ],
-            ]);
-
-            $advance->update(['ledger_transaction_id' => $transaction->id]);
-
-            return $advance;
-        });
+        $advance = SalaryAdvance::give(
+            $employee,
+            $validated['advance_date'],
+            (float) $validated['amount'],
+            isset($validated['installment']) ? (float) $validated['installment'] : null,
+            $start,
+            $paidFrom,
+            $validated['note'] ?? null,
+        );
 
         return redirect()->route('salary-advances.show', $advance)
             ->with('success', "Advance {$advance->advance_no} of ".number_format($advance->amount, 2)." given to {$employee->name}.");

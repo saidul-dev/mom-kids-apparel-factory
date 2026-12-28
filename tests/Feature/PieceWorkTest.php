@@ -259,4 +259,104 @@ class PieceWorkTest extends TestCase
             ->assertSee('Expand all')
             ->assertSee('Collapse all');
     }
+
+    public function test_a_worker_can_be_paid_from_the_piece_work_page_as_an_advance(): void
+    {
+        $this->setRates(['sewing' => 12]);
+        $this->stage('sewing', [['employee_id' => $this->rahima->id, 'quantity' => 300]]); // earns 3,600
+        $cash = \App\Models\LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->post(route('piece-works.payments.store'), [
+            'employee_id' => $this->rahima->id,
+            'amount' => 1000,
+            'ledger_account_id' => $cash->id,
+            'payment_date' => '2026-10-10',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        // Booked as a salary advance the month's payroll cuts in full.
+        $advance = \App\Models\SalaryAdvance::firstOrFail();
+        $this->assertSame($this->rahima->id, $advance->employee_id);
+        $this->assertEquals(1000, (float) $advance->amount);
+        $this->assertNull($advance->installment);
+        $this->assertSame([10, 2026], [$advance->start_month, $advance->start_year]);
+        $this->assertNotNull($advance->ledger_transaction_id);
+
+        // The sheet shows what was paid in the dates and what is left.
+        $this->get(route('piece-works.index', ['from' => '2026-10-01', 'to' => '2026-10-31']))->assertOk()
+            ->assertSee('Paid')
+            ->assertSee('1,000.00')
+            ->assertSee('2,600.00')
+            ->assertSee(route('piece-works.payments.store'));
+        // Outside the dates the payment isn't counted.
+        $this->get(route('piece-works.index', ['from' => '2026-10-01', 'to' => '2026-10-09']))->assertOk()
+            ->assertDontSee('1,000.00');
+
+        $this->post(route('payroll-runs.store'), ['site_id' => $this->factory->id, 'month' => 10, 'year' => 2026]);
+        $item = PayrollRun::firstOrFail()->items()->where('employee_id', $this->rahima->id)->firstOrFail();
+        $this->assertEquals(1000, (float) $item->advance_recovery);
+        $this->assertEquals(2600, (float) $item->net_amount);
+    }
+
+    public function test_only_piece_rate_workers_can_be_paid_from_the_piece_work_page(): void
+    {
+        $cash = \App\Models\LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->post(route('piece-works.payments.store'), [
+            'employee_id' => $this->manager->id, 'amount' => 500,
+            'ledger_account_id' => $cash->id, 'payment_date' => '2026-10-10',
+        ])->assertSessionHasErrors('employee_id');
+        $this->post(route('piece-works.payments.store'), [
+            'employee_id' => $this->rahima->id, 'amount' => 0,
+            'ledger_account_id' => $cash->id, 'payment_date' => '2026-10-10',
+        ])->assertSessionHasErrors('amount');
+
+        $this->assertSame(0, \App\Models\SalaryAdvance::count());
+    }
+
+    public function test_paying_after_a_draft_payroll_updates_its_advance_cut(): void
+    {
+        $this->setRates(['sewing' => 12]);
+        $this->stage('sewing', [['employee_id' => $this->rahima->id, 'quantity' => 300]]); // earns 3,600
+        $this->post(route('payroll-runs.store'), ['site_id' => $this->factory->id, 'month' => 10, 'year' => 2026]);
+        $run = PayrollRun::firstOrFail();
+        $cash = \App\Models\LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->post(route('piece-works.payments.store'), [
+            'employee_id' => $this->rahima->id, 'amount' => 1000,
+            'ledger_account_id' => $cash->id, 'payment_date' => '2026-10-20',
+        ])->assertSessionHasNoErrors();
+
+        $item = $run->items()->where('employee_id', $this->rahima->id)->firstOrFail();
+        $this->assertEquals(1000, (float) $item->advance_recovery);
+        $this->assertEquals(2600, (float) $item->net_amount);
+        $this->assertEquals((float) $run->items()->sum('net_amount'), (float) $run->fresh()->total_amount);
+    }
+
+    public function test_paying_after_the_months_payroll_is_approved_cuts_it_next_month(): void
+    {
+        $this->setRates(['sewing' => 12]);
+        $this->stage('sewing', [['employee_id' => $this->rahima->id, 'quantity' => 300]]);
+        $this->post(route('payroll-runs.store'), ['site_id' => $this->factory->id, 'month' => 10, 'year' => 2026]);
+        $run = PayrollRun::firstOrFail();
+        $run->update(['status' => 'approved']);
+        $before = (float) $run->items()->where('employee_id', $this->rahima->id)->value('net_amount');
+        $cash = \App\Models\LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
+
+        $this->post(route('piece-works.payments.store'), [
+            'employee_id' => $this->rahima->id, 'amount' => 1000,
+            'ledger_account_id' => $cash->id, 'payment_date' => '2026-10-20',
+        ])->assertSessionHasNoErrors()->assertSessionHas('success', fn ($m) => str_contains($m, 'November 2026'));
+
+        $advance = \App\Models\SalaryAdvance::firstOrFail();
+        $this->assertSame([11, 2026], [$advance->start_month, $advance->start_year]);
+        // The approved run is left as it was.
+        $this->assertEquals($before, (float) $run->items()->where('employee_id', $this->rahima->id)->value('net_amount'));
+
+        // November's pieces pay it back.
+        $this->stage('sewing', [['employee_id' => $this->rahima->id, 'quantity' => 100]], '2026-11-03');
+        $this->post(route('payroll-runs.store'), ['site_id' => $this->factory->id, 'month' => 11, 'year' => 2026]);
+        $nov = PayrollRun::where('month', 11)->firstOrFail()->items()->where('employee_id', $this->rahima->id)->firstOrFail();
+        $this->assertEquals(1000, (float) $nov->advance_recovery);
+        $this->assertEquals(200, (float) $nov->net_amount);
+    }
 }
