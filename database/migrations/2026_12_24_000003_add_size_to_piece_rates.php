@@ -12,13 +12,21 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // MySQL runs each step on its own, so a half-run copy can be re-run.
+        if (! Schema::hasColumn('piece_rates', 'product_variant_id')) {
+            Schema::table('piece_rates', function (Blueprint $table) {
+                $table->foreignId('product_variant_id')->nullable()->after('product_id')->constrained()->cascadeOnDelete();
+            });
+        }
+
+        // The new unique index first: MySQL won't drop the old one while the
+        // product_id foreign key has no other index to use.
         Schema::table('piece_rates', function (Blueprint $table) {
-            $table->foreignId('product_variant_id')->nullable()->after('product_id')->constrained()->cascadeOnDelete();
+            $table->unique(['product_id', 'product_variant_id', 'stage']);
         });
 
         Schema::table('piece_rates', function (Blueprint $table) {
             $table->dropUnique(['product_id', 'stage']);
-            $table->unique(['product_id', 'product_variant_id', 'stage']);
         });
     }
 
@@ -27,9 +35,12 @@ return new class extends Migration
         \Illuminate\Support\Facades\DB::table('piece_rates')->whereNotNull('product_variant_id')->delete();
 
         Schema::table('piece_rates', function (Blueprint $table) {
-            $table->dropUnique(['product_id', 'product_variant_id', 'stage']);
-            $table->dropConstrainedForeignId('product_variant_id');
             $table->unique(['product_id', 'stage']);
+        });
+
+        Schema::table('piece_rates', function (Blueprint $table) {
+            $table->dropConstrainedForeignId('product_variant_id');
+            $table->dropUnique(['product_id', 'product_variant_id', 'stage']);
         });
     }
 };
