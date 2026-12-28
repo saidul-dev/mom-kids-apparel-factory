@@ -41,8 +41,8 @@ class DatabaseSeeder extends Seeder
 
         User::firstOrCreate(
             ['email' => 'manager@businesserp.test'],
-            ['name' => 'Branch Manager', 'password' => 'password']
-        )->syncRoles('Manager');
+            ['name' => 'Factory Manager', 'password' => 'password']
+        )->syncRoles('Factory Manager');
 
         User::firstOrCreate(
             ['email' => 'supervisor@businesserp.test'],
@@ -50,15 +50,11 @@ class DatabaseSeeder extends Seeder
         )->syncRoles('Production Supervisor');
 
         User::firstOrCreate(
-            ['email' => 'hr@businesserp.test'],
-            ['name' => 'HR Executive', 'password' => 'password']
-        )->syncRoles('HR');
+            ['email' => 'shop@businesserp.test'],
+            ['name' => 'Shop Manager', 'password' => 'password']
+        )->syncRoles('Shop Manager');
 
-        User::firstOrCreate(
-            ['email' => 'accountant@businesserp.test'],
-            ['name' => 'Head Accountant', 'password' => 'password']
-        )->syncRoles('Accountant');
-
+        // The Employee login comes with its employee record (DemoEmployeeSeeder).
         $this->call(SiteSeeder::class);
         $this->call(DemoEmployeeSeeder::class);
         $this->call(GarmentsFactorySeeder::class);

@@ -36,9 +36,12 @@ class DemoAccountsTest extends TestCase
     {
         config(['app.demo_logins' => true]);
         $this->get(route('login'))->assertOk()
+            ->assertSeeInOrder(['Super Admin', 'Admin', 'Factory Manager', 'Production Supervisor', 'Shop Manager', 'Employee'])
             ->assertSee('supervisor@businesserp.test')
+            ->assertSee('shop@businesserp.test')
             ->assertSee('employee@businesserp.test')
-            ->assertSee('Production Supervisor');
+            ->assertDontSee('hr@businesserp.test')
+            ->assertDontSee('accountant@businesserp.test');
 
         config(['app.demo_logins' => false]);
         $this->get(route('login'))->assertOk()->assertDontSee('businesserp.test');
@@ -134,14 +137,55 @@ class DemoAccountsTest extends TestCase
         $this->get(route('dashboard'))->assertSee(route('my-profile'));
         $this->get(route('employees.edit', $worker))->assertForbidden();
 
-        // HR still sees everyone's.
+        // The office still sees everyone's.
         $hr = User::factory()->create();
-        $hr->assignRole('HR');
+        $hr->assignRole('Admin');
         $this->actingAs($hr);
         $this->get(route('payroll-runs.index'))->assertOk();
         $this->get(route('payroll-runs.items.payslip', $theirs))->assertOk();
         $this->get(route('piece-works.index'))->assertOk();
         // A login with no employee record has no profile to show.
         $this->get(route('my-profile'))->assertForbidden();
+    }
+
+    public function test_the_default_roles_are_the_six_factory_and_shop_roles(): void
+    {
+        $this->assertSame(
+            ['Super Admin', 'Admin', 'Factory Manager', 'Production Supervisor', 'Shop Manager', 'Employee'],
+            \Database\Seeders\RolePermissionSeeder::ROLE_ORDER
+        );
+        $this->assertEqualsCanonicalizing(
+            \Database\Seeders\RolePermissionSeeder::ROLE_ORDER,
+            \Spatie\Permission\Models\Role::pluck('name')->all()
+        );
+
+        // The shop sells and receives stock, but has no production or accounts.
+        $shop = \Spatie\Permission\Models\Role::findByName('Shop Manager');
+        $this->assertTrue($shop->hasPermissionTo('sales.create'));
+        $this->assertTrue($shop->hasPermissionTo('inventory.view'));
+        $this->assertFalse($shop->hasPermissionTo('production.view'));
+        $this->assertFalse($shop->hasPermissionTo('accounts.view'));
+        $this->assertTrue(\Spatie\Permission\Models\Role::findByName('Factory Manager')->hasPermissionTo('production.approve'));
+    }
+
+    public function test_each_default_role_gets_one_demo_user_on_its_site(): void
+    {
+        $this->seed(\Database\Seeders\DatabaseSeeder::class);
+
+        foreach ([
+            'admin@businesserp.test' => 'Super Admin',
+            'owner@businesserp.test' => 'Admin',
+            'manager@businesserp.test' => 'Factory Manager',
+            'supervisor@businesserp.test' => 'Production Supervisor',
+            'shop@businesserp.test' => 'Shop Manager',
+            'employee@businesserp.test' => 'Employee',
+        ] as $email => $role) {
+            $this->assertSame([$role], User::where('email', $email)->sole()->getRoleNames()->all(), $email);
+        }
+        $this->assertSame(0, User::whereIn('email', ['hr@businesserp.test', 'accountant@businesserp.test'])->count());
+
+        $shop = User::where('email', 'shop@businesserp.test')->sole();
+        $this->assertSame(['WO-01'], $shop->sites()->pluck('code')->all());
+        $this->assertSame('WO-01', $shop->currentSite->code);
     }
 }

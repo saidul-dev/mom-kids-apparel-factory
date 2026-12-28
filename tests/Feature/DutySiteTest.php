@@ -29,7 +29,7 @@ class DutySiteTest extends TestCase
     private function manager(array $sites): User
     {
         $user = User::factory()->create();
-        $user->assignRole('Manager');
+        $user->assignRole('Factory Manager');
         $user->sites()->attach(collect($sites)->pluck('id'));
 
         return $user;

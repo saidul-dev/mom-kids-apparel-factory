@@ -73,10 +73,9 @@
             $demoAccounts = [
                 ['role' => 'Super Admin', 'email' => 'admin@businesserp.test'],
                 ['role' => 'Admin', 'email' => 'owner@businesserp.test'],
-                ['role' => 'Manager', 'email' => 'manager@businesserp.test'],
+                ['role' => 'Factory Manager', 'email' => 'manager@businesserp.test'],
                 ['role' => 'Production Supervisor', 'email' => 'supervisor@businesserp.test'],
-                ['role' => 'HR', 'email' => 'hr@businesserp.test'],
-                ['role' => 'Accountant', 'email' => 'accountant@businesserp.test'],
+                ['role' => 'Shop Manager', 'email' => 'shop@businesserp.test'],
                 ['role' => 'Employee', 'email' => 'employee@businesserp.test'],
             ];
             @endphp

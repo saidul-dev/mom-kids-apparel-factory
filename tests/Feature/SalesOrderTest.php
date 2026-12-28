@@ -242,7 +242,7 @@ class SalesOrderTest extends TestCase
     public function test_a_manager_can_take_the_payment_with_the_order(): void
     {
         $manager = User::factory()->create();
-        $manager->assignRole('Manager');
+        $manager->assignRole('Factory Manager');
         $cash = LedgerAccount::where('code', 'cash_in_hand')->firstOrFail();
 
         $this->actingAs($manager)->get(route('sales-orders.create', ['site_id' => $this->outlet->id]))->assertOk()

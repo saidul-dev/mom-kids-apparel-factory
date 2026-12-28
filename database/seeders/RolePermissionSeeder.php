@@ -13,7 +13,7 @@ class RolePermissionSeeder extends Seeder
      * Canonical display order for role lists (Roles & Permissions page,
      * the Users form role picker). Not creation order — just presentation.
      */
-    public const ROLE_ORDER = ['Super Admin', 'Admin', 'Manager', 'Production Supervisor', 'HR', 'Accountant', 'Employee'];
+    public const ROLE_ORDER = ['Super Admin', 'Admin', 'Factory Manager', 'Production Supervisor', 'Shop Manager', 'Employee'];
 
     /**
      * Base modules (README §3) and the actions available on each.
@@ -53,23 +53,27 @@ class RolePermissionSeeder extends Seeder
         // Super Admin gets everything through Gate::before (see AppServiceProvider)
         Role::findOrCreate('Super Admin');
 
-        // Admin = company owner, full access to every site and every module.
-        // A user becomes a given Site's manager simply by holding the
-        // "Manager" role and being assigned to that Site — no separate
-        // "Site Manager" role is needed.
+        // Admin = company owner, full access to every site and every module
+        // (HR, payroll and accounts are run from here).
         Role::findOrCreate('Admin')
             ->syncPermissions(Permission::all());
 
-        Role::findOrCreate('Manager')->syncPermissions([
+        // The old "Manager" role is the factory's manager.
+        if (! Role::where('name', 'Factory Manager')->exists()) {
+            Role::where('name', 'Manager')->update(['name' => 'Factory Manager']);
+        }
+
+        // Runs the factory and its warehouse: purchases, stock, production,
+        // customer orders, and their own team's attendance and leave. A user
+        // manages the Sites they are assigned to.
+        Role::findOrCreate('Factory Manager')->syncPermissions([
             'inventory.view', 'inventory.create', 'inventory.edit', 'inventory.approve',
             'production.view', 'production.create', 'production.approve',
             'parties.view', 'parties.create', 'parties.edit',
             'sales.view', 'sales.create', 'sales.edit', 'sales.approve',
             'projects.view', 'projects.create', 'projects.edit',
             'tasks.view', 'tasks.create', 'tasks.edit',
-            // "Manager (own team only)" — view/approve their direct reports'
-            // attendance & leave (Employee::visibleTo scopes this), but not
-            // full HR record management (no hrm.create/edit/delete).
+            // Own team only (Employee::visibleTo) — no HR record management.
             'hrm.view', 'hrm.approve',
             'reports.view',
         ]);
@@ -83,20 +87,14 @@ class RolePermissionSeeder extends Seeder
             'production.view', 'production.create',
         ]);
 
-        Role::findOrCreate('HR')->syncPermissions([
-            'hrm.view', 'hrm.create', 'hrm.edit', 'hrm.approve',
-            'employees.view', 'employees.create', 'employees.edit',
-            'projects.view', 'projects.create', 'projects.edit',
+        // Runs an outlet: sells to customers and takes their payment,
+        // receives stock sent from the factory, and sees their own team's
+        // attendance and leave. No purchases, production or accounts.
+        Role::findOrCreate('Shop Manager')->syncPermissions([
+            'inventory.view', 'inventory.approve',
+            'parties.view', 'parties.create', 'parties.edit',
+            'sales.view', 'sales.create', 'sales.edit', 'sales.approve',
             'tasks.view', 'tasks.create', 'tasks.edit',
-            'parties.view',
-            'reports.view',
-        ]);
-
-        Role::findOrCreate('Accountant')->syncPermissions([
-            'accounts.view', 'accounts.create', 'accounts.edit', 'accounts.approve',
-            'parties.view',
-            // "Accountant (payroll approval)" — reviews and approves salary
-            // runs before they post to Accounts, but doesn't manage HR records.
             'hrm.view', 'hrm.approve',
             'reports.view',
         ]);

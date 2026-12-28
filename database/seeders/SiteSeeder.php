@@ -47,6 +47,14 @@ class SiteSeeder extends Seeder
             $manager->update(['current_site_id' => $factory->id]);
         }
 
+        // The shop manager runs the outlet only.
+        $shop = User::where('email', 'shop@businesserp.test')->first();
+
+        if ($shop) {
+            $shop->sites()->syncWithoutDetaching([$wholesale->id => ['is_default' => true]]);
+            $shop->update(['current_site_id' => $wholesale->id]);
+        }
+
         // The supervisor works the factory floor only.
         $supervisor = User::where('email', 'supervisor@businesserp.test')->first();
 
