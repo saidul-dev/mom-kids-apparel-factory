@@ -148,6 +148,7 @@ Route::prefix('admin')->group(function () {
         Route::get('/sales-orders/lot-lookup', [SalesOrderController::class, 'lotLookup'])->name('sales-orders.lot-lookup');
         Route::resource('sales-orders', SalesOrderController::class)->only(['index', 'create', 'store', 'show'])
             ->parameters(['sales-orders' => 'salesOrder']);
+        Route::get('/sales-orders/{salesOrder}/print', [SalesOrderController::class, 'print'])->name('sales-orders.print');
         Route::post('/sales-orders/{salesOrder}/deliver', [SalesOrderController::class, 'deliver'])->name('sales-orders.deliver');
         Route::post('/sales-orders/{salesOrder}/cancel', [SalesOrderController::class, 'cancel'])->name('sales-orders.cancel');
         Route::post('/purchases/{purchase}/payments', [PurchaseController::class, 'pay'])->name('purchases.payments.store');

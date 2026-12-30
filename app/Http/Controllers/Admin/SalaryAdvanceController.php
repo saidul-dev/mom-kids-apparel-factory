@@ -79,7 +79,9 @@ class SalaryAdvanceController extends Controller implements HasMiddleware
 
         $employee = Employee::findOrFail($validated['employee_id']);
         $paidFrom = LedgerAccount::where('group', 'cash_bank')->findOrFail($validated['paid_from_account_id']);
-        $start = Carbon::createFromFormat('Y-m', $validated['start_month'])->startOfMonth();
+        // "!" starts from the 1st: without it the day is today's, and on the
+        // 31st "2026-11" would roll over into December.
+        $start = Carbon::createFromFormat('!Y-m', $validated['start_month']);
 
         $advance = SalaryAdvance::give(
             $employee,

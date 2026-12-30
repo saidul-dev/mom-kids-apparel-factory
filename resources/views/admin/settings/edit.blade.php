@@ -91,6 +91,34 @@
             </div>
         </div>
 
+        <!-- Cash memo -->
+        <div class="mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
+            <div class="mb-4">
+                <h3 class="font-bold text-brand-900">{{ __('Cash Memo') }}</h3>
+                <p class="text-xs text-slate-400">{{ __('Printed at the top of the sales cash memo, with the name, address and phone above') }}</p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <x-input-label for="name_bn" :value="__('Business Name in Bangla')" />
+                    <x-text-input id="name_bn" name="name_bn" type="text" class="mt-1 block w-full"
+                                  :value="old('name_bn', $company->name_bn)" placeholder="মেরী ফ্যাশন" />
+                    <x-input-error class="mt-2" :messages="$errors->get('name_bn')" />
+                </div>
+                <div>
+                    <x-input-label for="proprietor" :value="__('Proprietor')" />
+                    <x-text-input id="proprietor" name="proprietor" type="text" class="mt-1 block w-full"
+                                  :value="old('proprietor', $company->proprietor)" placeholder="মোঃ ..." />
+                    <x-input-error class="mt-2" :messages="$errors->get('proprietor')" />
+                </div>
+                <div class="sm:col-span-2">
+                    <x-input-label for="business_line" :value="__('What the business makes / sells')" />
+                    <x-text-input id="business_line" name="business_line" type="text" class="mt-1 block w-full"
+                                  :value="old('business_line', $company->business_line)" placeholder="উন্নত মানের বাবাস্যুট ... প্রস্তুতকারক ও পাইকারী বিক্রেতা" />
+                    <x-input-error class="mt-2" :messages="$errors->get('business_line')" />
+                </div>
+            </div>
+        </div>
+
         <!-- Finance & compliance -->
         <div class="mt-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200">
             <div class="mb-4">

@@ -315,4 +315,49 @@ class SalesOrderTest extends TestCase
         ])->assertSessionHasErrors('sales_order_id');
         $this->assertEquals(1000, $order->fresh()->paidAmount());
     }
+
+    public function test_the_order_prints_as_a_cash_memo(): void
+    {
+        \App\Models\CompanySetting::current()->update([
+            'name' => 'Meri Fashion', 'name_bn' => 'মেরী ফ্যাশন', 'business_line' => 'বাবাস্যুট ও পাইকারী বিক্রেতা',
+            'proprietor' => 'মোঃ রেজাউল হাসান', 'address' => 'চক বাজার, ঢাকা', 'phone' => '01849-461361',
+        ]);
+        $order = $this->order(20); // 20 × 250 − 500 discount = 4,500
+
+        $this->get(route('sales-orders.show', $order))->assertSee(route('sales-orders.print', $order));
+
+        $this->get(route('sales-orders.print', $order))->assertOk()
+            ->assertSeeInOrder(['মেরী ফ্যাশন', 'Meri Fashion', 'বাবাস্যুট ও পাইকারী বিক্রেতা', 'প্রোঃ মোঃ রেজাউল হাসান', 'চক বাজার, ঢাকা', '01849-461361'])
+            ->assertSee('ক্যাশ মেমো')
+            ->assertSee($order->order_no)
+            ->assertSeeInOrder(['নাম', 'Rahim Traders', 'ঠিকানা'])
+            ->assertSeeInOrder(['সংখ্যা', 'মালের বিবরণ', 'পিছ', 'দর', 'টাকা'])
+            ->assertSeeInOrder(['Kids T-Shirt', 'KTS-1-01', '20', '250.00', '5,000.00'])
+            ->assertSeeInOrder(['মোট', '5,000.00', 'ছাড়', '500.00', 'সর্বমোট', '4,500.00'])
+            ->assertSee('চার হাজার পাঁচ শত টাকা মাত্র')
+            ->assertSee('ক্রেতার স্বাক্ষর')
+            ->assertSee('বিক্রেতার স্বাক্ষর');
+    }
+
+    public function test_amounts_are_spelled_out_in_bangla(): void
+    {
+        $this->assertSame('বারো হাজার ছয় শত টাকা মাত্র', \App\Support\AmountInWords::bangla(12600));
+        $this->assertSame('এক লক্ষ পঁচিশ হাজার নিরানব্বই টাকা মাত্র', \App\Support\AmountInWords::bangla(125099));
+        $this->assertSame('দুই কোটি তিন লক্ষ এক টাকা পঞ্চাশ পয়সা মাত্র', \App\Support\AmountInWords::bangla(20300001.50));
+        $this->assertSame('শূন্য টাকা মাত্র', \App\Support\AmountInWords::bangla(0));
+    }
+
+    public function test_the_cash_memo_details_are_set_in_settings(): void
+    {
+        $this->put(route('settings.update'), [
+            'name' => 'Meri Fashion', 'currency' => 'BDT', 'financial_year_start_month' => 7,
+            'name_bn' => 'মেরী ফ্যাশন', 'business_line' => 'পাইকারী বিক্রেতা', 'proprietor' => 'মোঃ রেজাউল হাসান (রফিক)',
+        ])->assertSessionHasNoErrors();
+
+        $company = \App\Models\CompanySetting::current();
+        $this->assertSame('মেরী ফ্যাশন', $company->name_bn);
+        $this->assertSame('পাইকারী বিক্রেতা', $company->business_line);
+        $this->assertSame('মোঃ রেজাউল হাসান (রফিক)', $company->proprietor);
+        $this->get(route('settings.edit'))->assertOk()->assertSee('Cash Memo');
+    }
 }

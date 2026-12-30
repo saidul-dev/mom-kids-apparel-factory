@@ -31,7 +31,7 @@ class SalesOrderController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('permission:sales.view', only: ['index', 'show']),
+            new Middleware('permission:sales.view', only: ['index', 'show', 'print']),
             // Taking money for an order is part of selling, like taking it with the order.
             new Middleware('permission:sales.create', only: ['create', 'store', 'lotLookup', 'receivePayment']),
             new Middleware('permission:sales.approve', only: ['deliver']),
@@ -408,5 +408,18 @@ class SalesOrderController extends Controller implements HasMiddleware
         $salesOrder->update(['status' => 'cancelled']);
 
         return back()->with('success', "Order {$salesOrder->order_no} cancelled.");
+    }
+
+    /**
+     * The order as a cash memo, laid out like the shop's printed memo pad.
+     */
+    public function print(SalesOrder $salesOrder)
+    {
+        $salesOrder->load(['party', 'collections', 'items.product', 'items.productVariant.attributeValues', 'items.lot']);
+
+        return view('admin.sales-orders.print', [
+            'order' => $salesOrder,
+            'company' => \App\Models\CompanySetting::current(),
+        ]);
     }
 }

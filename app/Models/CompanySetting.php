@@ -9,6 +9,9 @@ class CompanySetting extends Model
 {
     protected $fillable = [
         'name',
+        'name_bn',
+        'business_line',
+        'proprietor',
         'legal_name',
         'tagline',
         'about_text',

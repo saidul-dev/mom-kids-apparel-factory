@@ -2010,5 +2010,11 @@
     "Tap": "চাপুন",
     "Add": "Add",
     "the app icon appears on your Home Screen.": "অ্যাপের আইকন হোম স্ক্রিনে চলে আসবে।",
-    "Got it": "বুঝেছি"
+    "Got it": "বুঝেছি",
+    "Cash Memo": "ক্যাশ মেমো",
+    "Print Memo": "মেমো প্রিন্ট",
+    "Printed at the top of the sales cash memo, with the name, address and phone above": "বিক্রির ক্যাশ মেমোর উপরে ছাপা হবে — উপরের নাম, ঠিকানা ও ফোনসহ",
+    "Business Name in Bangla": "ব্যবসার নাম (বাংলায়)",
+    "Proprietor": "প্রোপ্রাইটর",
+    "What the business makes / sells": "ব্যবসা কী তৈরি / বিক্রি করে"
 }
