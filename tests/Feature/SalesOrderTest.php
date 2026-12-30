@@ -316,7 +316,7 @@ class SalesOrderTest extends TestCase
         $this->assertEquals(1000, $order->fresh()->paidAmount());
     }
 
-    public function test_the_order_prints_as_a_cash_memo(): void
+    public function test_the_order_prints_as_a_cash_memo_in_seven_designs(): void
     {
         \App\Models\CompanySetting::current()->update([
             'name' => 'Meri Fashion', 'name_bn' => 'মেরী ফ্যাশন', 'business_line' => 'বাবাস্যুট ও পাইকারী বিক্রেতা',
@@ -324,19 +324,27 @@ class SalesOrderTest extends TestCase
         ]);
         $order = $this->order(20); // 20 × 250 − 500 discount = 4,500
 
-        $this->get(route('sales-orders.show', $order))->assertSee(route('sales-orders.print', $order));
+        $page = $this->get(route('sales-orders.show', $order));
+        foreach ([1, 2, 3, 4, 5, 6, 7] as $design) {
+            $page->assertSee(route('sales-orders.print', [$order, $design]));
 
-        $this->get(route('sales-orders.print', $order))->assertOk()
-            ->assertSeeInOrder(['মেরী ফ্যাশন', 'Meri Fashion', 'বাবাস্যুট ও পাইকারী বিক্রেতা', 'প্রোঃ মোঃ রেজাউল হাসান', 'চক বাজার, ঢাকা', '01849-461361'])
-            ->assertSee('ক্যাশ মেমো')
-            ->assertSee($order->order_no)
-            ->assertSeeInOrder(['নাম', 'Rahim Traders', 'ঠিকানা'])
-            ->assertSeeInOrder(['সংখ্যা', 'মালের বিবরণ', 'পিছ', 'দর', 'টাকা'])
-            ->assertSeeInOrder(['Kids T-Shirt', 'KTS-1-01', '20', '250.00', '5,000.00'])
-            ->assertSeeInOrder(['মোট', '5,000.00', 'ছাড়', '500.00', 'সর্বমোট', '4,500.00'])
-            ->assertSee('চার হাজার পাঁচ শত টাকা মাত্র')
-            ->assertSee('ক্রেতার স্বাক্ষর')
-            ->assertSee('বিক্রেতার স্বাক্ষর');
+            $this->get(route('sales-orders.print', [$order, $design]))->assertOk()
+                ->assertSeeInOrder(['মেরী ফ্যাশন', 'Meri Fashion', 'বাবাস্যুট ও পাইকারী বিক্রেতা', 'প্রোঃ', 'মোঃ রেজাউল হাসান', 'চক বাজার, ঢাকা', '01849-461361'])
+                ->assertSee('ক্যাশ মেমো')
+                ->assertSee($order->order_no)
+                ->assertSeeInOrder(['নাম', 'Rahim Traders', 'ঠিকানা'])
+                ->assertSeeInOrder(['সংখ্যা', 'মালের বিবরণ', 'পিছ', 'দর', 'টাকা'])
+                ->assertSeeInOrder(['Kids T-Shirt', 'KTS-1-01', '20', '250.00', '5,000.00'])
+                ->assertSeeInOrder(['মোট', '5,000.00', 'ছাড়', '500.00', 'সর্বমোট', '4,500.00'])
+                ->assertSee('চার হাজার পাঁচ শত টাকা মাত্র')
+                ->assertSee('ক্রেতার স্বাক্ষর')
+                ->assertSee('বিক্রেতার স্বাক্ষর')
+                // Each memo can switch to the others.
+                ->assertSee(route('sales-orders.print', [$order, $design === 7 ? 1 : $design + 1]));
+        }
+
+        $this->get(route('sales-orders.print', $order))->assertOk();
+        $this->get(url("/admin/sales-orders/{$order->id}/print/8"))->assertNotFound();
     }
 
     public function test_amounts_are_spelled_out_in_bangla(): void

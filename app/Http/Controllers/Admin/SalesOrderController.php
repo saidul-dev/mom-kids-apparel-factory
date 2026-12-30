@@ -411,15 +411,18 @@ class SalesOrderController extends Controller implements HasMiddleware
     }
 
     /**
-     * The order as a cash memo, laid out like the shop's printed memo pad.
+     * The order as a cash memo, in one of three designs: 1 follows the
+     * shop's printed memo pad, 2 is the gold-seal design, 3 the tailor's
+     * tape design.
      */
-    public function print(SalesOrder $salesOrder)
+    public function print(SalesOrder $salesOrder, string $design = '2')
     {
         $salesOrder->load(['party', 'collections', 'items.product', 'items.productVariant.attributeValues', 'items.lot']);
 
-        return view('admin.sales-orders.print', [
+        return view("admin.sales-orders.memos.memo-{$design}", [
             'order' => $salesOrder,
             'company' => \App\Models\CompanySetting::current(),
+            'design' => (int) $design,
         ]);
     }
 }

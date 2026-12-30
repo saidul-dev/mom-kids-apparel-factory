@@ -92,10 +92,7 @@
     </style>
 </head>
 <body>
-    <div class="toolbar">
-        <a href="{{ route('sales-orders.show', $order) }}">{{ __('Back') }}</a>
-        <button type="button" onclick="window.print()">{{ __('Print') }}</button>
-    </div>
+    @include('admin.sales-orders.memos._toolbar')
 
     <div class="memo">
         <div class="band"><span>{{ $company->name }}</span></div>
